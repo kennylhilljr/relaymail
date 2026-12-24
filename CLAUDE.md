@@ -14,7 +14,7 @@ An email client for the browser and macOS. The same React UI runs in both. AI fe
 | `packages/ai-core`   | Model names, privacy policy, providers, prompts and AI tasks.             |
 | `packages/platform`  | The `Platform` interface. Types only.                                     |
 | `packages/config`    | Shared TypeScript and ESLint settings.                                    |
-| `e2e`                | Playwright tests that drive the web app.                                  |
+| `e2e`                | Playwright tests that drive a production build of the web app.            |
 
 Packages export their TypeScript source, so nothing has to be built before another package can use it.
 
@@ -28,10 +28,10 @@ Packages export their TypeScript source, so nothing has to be built before anoth
 | `pnpm typecheck`            | TypeScript in every package                              |
 | `pnpm lint`                 | ESLint in every package, with warnings treated as errors |
 | `pnpm test`                 | Vitest in every package                                  |
-| `pnpm e2e`                  | Playwright, which starts the web app itself              |
+| `pnpm e2e`                  | Playwright, which builds the web app and serves it       |
 | `pnpm format`               | Prettier                                                 |
 
-Run typecheck, lint and test before you call a change done.
+Run typecheck, lint and test before you call a change done. After a change to the UI, run the browser tests too. They use the production build on port 4173, because only that one has the content security policy. The reader tests also run in WebKit, which is what the Mac app shows mail in.
 
 ## TypeScript and Zod
 
@@ -40,6 +40,14 @@ Run typecheck, lint and test before you call a change done.
 - Parse at the edges: provider responses, request bodies, saved settings and model output. Code further in trusts the types.
 - Store times as epoch milliseconds. Only the UI turns them into text.
 - Versions are pinned once, in the `catalog` in `pnpm-workspace.yaml`. Packages refer to them as `"catalog:"`.
+
+## Inside packages/ui
+
+- `app` starts everything and holds the actions, `state` holds the Zustand stores, and every other folder is a part of the screen.
+- Mail and folders come from hooks in `app/queries.ts`. What is open or selected is in `state/ui.ts`, and what the user chose is in `state/settings.ts`.
+- Components never write to the store. They call an action from `useRuntime()`, so that undo, notices and other tabs keep working.
+- The basic controls in `components/ui` are written on Radix in the style of shadcn. There is no `components.json`, so the shadcn generator doesn't work here. Start from the closest control that exists.
+- Colors come from the tokens in `styles/theme.css`, which have a light and a dark value.
 
 ## Native features
 

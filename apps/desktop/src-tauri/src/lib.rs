@@ -1,6 +1,8 @@
+mod files;
 mod menu;
 mod quick_compose;
 mod tray;
+mod window;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
@@ -54,11 +56,13 @@ pub fn run() {
         .plugin(quick_compose::plugin())
         .invoke_handler(tauri::generate_handler![
             set_unread_count,
+            files::save_file,
             quick_compose::set_quick_compose_shortcut
         ])
         .setup(|app| {
             menu::install(app.handle())?;
             tray::install(app.handle())?;
+            window::open(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {

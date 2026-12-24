@@ -50,6 +50,10 @@ export interface Platform {
   notify(request: NotificationRequest): Promise<void>;
   setUnreadCount(count: number): Promise<void>;
   openExternal(url: string): Promise<void>;
+  /** Puts a file where the user's downloads go. */
+  saveFile(name: string, data: Blob): Promise<void>;
+  /** Makes native parts such as the sidebar material match the app's theme. Null follows the system. */
+  setTheme?(theme: 'light' | 'dark' | null): Promise<void>;
   /** Returns an unsubscribe function. */
   onHostCommand(callback: (command: HostCommand) => void): () => void;
   /** Sets the system-wide compose shortcut, or turns it off with null. Missing where the host has none. */

@@ -1,0 +1,100 @@
+import {
+  baseSubject,
+  escapeHtml,
+  formatAddress,
+  newId,
+  parseAddressList,
+  textToHtml,
+  type Account,
+  type Address,
+  type Attachment,
+  type Draft,
+  type Message,
+} from '@relaymail/mail-core';
+import { formatFull } from '../lib/format';
+import { decode, quotableHtml } from '../lib/mail-html';
+
+export function blankDraft(account: Account, fields: Partial<Draft> = {}): Draft {
+  return {
+    id: newId(),
+    accountId: account.id,
+    threadId: null,
+    replyToMessageId: null,
+    to: [],
+    cc: [],
+    bcc: [],
+    subject: '',
+    html: account.signature ? `<p></p>${account.signature}` : '',
+    quote: null,
+    attachments: [],
+    updatedAt: Date.now(),
+    ...fields,
+  };
+}
+
+/** What a mailto link asks for. A plus sign in it is a plus sign, although URLSearchParams reads a space. */
+export function mailtoDraft(link: URL, account: Account): Draft {
+  const params = new URLSearchParams(link.search.replaceAll('+', '%2B'));
+  const fields = new Map([...params].map(([name, value]) => [name.toLowerCase(), value]));
+  const draft = blankDraft(account, {
+    to: parseAddressList(decode(link.pathname)).valid,
+    cc: parseAddressList(fields.get('cc') ?? '').valid,
+    subject: fields.get('subject') ?? '',
+  });
+  const body = fields.get('body');
+  return body ? { ...draft, html: textToHtml(body) + account.signature } : draft;
+}
+
+/** What the user wrote, without the signature under it. */
+export function withoutSignature(html: string, signature: string): string {
+  return signature && html.endsWith(signature) ? html.slice(0, -signature.length) : html;
+}
+
+const keyOf = ({ email }: Address) => email.toLowerCase();
+
+/** Removes repeats, and everyone in `excluded`. */
+function pick(addresses: readonly Address[], excluded: readonly Address[]): Address[] {
+  const seen = new Set(excluded.map(keyOf));
+  return addresses.filter((address) => {
+    if (seen.has(keyOf(address))) return false;
+    seen.add(keyOf(address));
+    return true;
+  });
+}
+
+const contentOf = ({ html, text }: Message) => (html === null ? textToHtml(text) : quotableHtml(html));
+const asLines = (lines: readonly string[]) => `<p>${lines.map(escapeHtml).join('<br>')}</p>`;
+
+export function replyDraft(kind: 'reply' | 'reply-all', message: Message, account: Account): Draft {
+  const me: Address = { name: account.name, email: account.email };
+  // Answering your own message means writing to the same people again.
+  const fromMe = keyOf(message.from) === keyOf(me);
+  const sender = fromMe ? message.to : message.replyTo.length > 0 ? message.replyTo : [message.from];
+  const all = kind === 'reply-all';
+  const to = pick(all ? [...sender, ...message.to] : sender, all ? [me] : []);
+  const intro = `On ${formatFull(message.sentAt)}, ${formatAddress(message.from)} wrote:`;
+  return blankDraft(account, {
+    threadId: message.threadId,
+    replyToMessageId: message.id,
+    to,
+    cc: all ? pick(message.cc, [me, ...to]) : [],
+    subject: `Re: ${baseSubject(message.subject)}`,
+    quote: `<div class="relaymail_quote">${asLines([intro])}<blockquote type="cite">${contentOf(message)}</blockquote></div>`,
+  });
+}
+
+/** A forward starts a new conversation. `attachments` are copies that belong to the draft. */
+export function forwardDraft(message: Message, account: Account, attachments: Attachment[]): Draft {
+  const header = asLines([
+    '---------- Forwarded message ----------',
+    `From: ${formatAddress(message.from)}`,
+    `Date: ${formatFull(message.sentAt)}`,
+    `Subject: ${message.subject}`,
+    `To: ${message.to.map(formatAddress).join(', ')}`,
+  ]);
+  return blankDraft(account, {
+    subject: `Fwd: ${baseSubject(message.subject)}`,
+    quote: `<div class="relaymail_quote">${header}${contentOf(message)}</div>`,
+    attachments,
+  });
+}

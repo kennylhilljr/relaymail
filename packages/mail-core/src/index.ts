@@ -5,6 +5,7 @@ export * from './classify';
 export * from './demo/demo-adapter';
 export * from './demo/mailbox';
 export * from './engine';
+export * from './id';
 export * from './outbox';
 export * from './schemas';
 export * from './search/query';

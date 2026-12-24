@@ -13,12 +13,30 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@relaymail/ai-core": "workspace:*",
+    "@relaymail/mail-core": "workspace:*",
     "@relaymail/platform": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "@tanstack/react-virtual": "catalog:",
+    "@tiptap/core": "catalog:",
+    "@tiptap/extension-image": "catalog:",
+    "@tiptap/extensions": "catalog:",
+    "@tiptap/pm": "catalog:",
+    "@tiptap/react": "catalog:",
+    "@tiptap/starter-kit": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
+    "cmdk": "catalog:",
+    "dompurify": "catalog:",
     "lucide-react": "catalog:",
     "radix-ui": "catalog:",
-    "tailwind-merge": "catalog:"
+    "react-day-picker": "catalog:",
+    "react-resizable-panels": "catalog:",
+    "sonner": "catalog:",
+    "tailwind-merge": "catalog:",
+    "tw-animate-css": "catalog:",
+    "zod": "catalog:",
+    "zustand": "catalog:"
   },
   "peerDependencies": {
     "react": "catalog:",

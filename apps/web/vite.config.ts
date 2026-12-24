@@ -34,6 +34,9 @@ const csp: Plugin = {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), csp],
+  // The first versions with light-dark(), which the theme is built on.
+  build: { target: ['chrome123', 'edge123', 'firefox120', 'safari17.5'] },
+  preview: { port: 4173, strictPort: true },
   server: {
     port: 5173,
     strictPort: true,

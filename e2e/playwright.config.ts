@@ -1,18 +1,24 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const URL = 'http://localhost:4173';
+const viewport = { width: 1440, height: 900 };
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
-  use: { baseURL: 'http://localhost:5173', trace: 'retain-on-failure' },
+  use: { baseURL: URL, trace: 'retain-on-failure' },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport } },
+    // The Mac app shows mail in WebKit, so the reader has to work there too.
+    { name: 'webkit', testMatch: 'reader.spec.ts', use: { ...devices['Desktop Safari'], viewport } },
   ],
   webServer: {
-    command: 'pnpm --filter @relaymail/web dev',
+    // The real build, because only that has the content security policy.
+    command: 'pnpm --filter @relaymail/web build && pnpm --filter @relaymail/web preview',
     cwd: '..',
-    url: 'http://localhost:5173',
+    url: URL,
     reuseExistingServer: !process.env.CI,
   },
 });

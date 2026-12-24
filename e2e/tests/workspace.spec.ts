@@ -1,0 +1,75 @@
+import type { Locator } from '@playwright/test';
+import { expect, test } from './app';
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error('Not on screen');
+  return box;
+}
+
+test('the reading pane goes right, to the bottom or away, and stays there', async ({ app, page }) => {
+  const setPane = async (name: string) => {
+    const settings = await app.openSettings('Appearance');
+    await settings.getByRole('radiogroup', { name: 'Reading pane' }).getByRole('radio', { name }).click();
+    await app.press('Escape');
+    await expect(settings).toHaveCount(0);
+  };
+  await app.press('j');
+  await setPane('Right');
+  let [list, reader] = [await boxOf(app.list), await boxOf(app.reader)];
+  expect(list.x + list.width).toBeLessThanOrEqual(reader.x);
+
+  await setPane('Bottom');
+  [list, reader] = [await boxOf(app.list), await boxOf(app.reader)];
+  expect(list.y + list.height).toBeLessThanOrEqual(reader.y);
+
+  await setPane('Off');
+  await expect(app.reader).toHaveCount(0);
+  await app.press('Enter');
+  await expect(app.reader).toBeVisible();
+  await expect(app.list).toHaveCount(0);
+  await app.press('u');
+  await expect(app.list).toBeVisible();
+
+  await page.reload();
+  await expect(app.rows.first()).toBeVisible();
+  await app.press('j');
+  await expect(app.reader).toHaveCount(0);
+});
+
+test('the palette runs commands and opens places, also from the search field', async ({ app, page }) => {
+  await page.getByLabel('Search mail').click();
+  await app.run('dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await app.run('Carrier API');
+  await expect(page.getByRole('heading', { level: 1, name: 'Carrier API' })).toBeVisible();
+  await app.run('new message');
+  await expect(app.composer.getByLabel('To', { exact: true })).toBeFocused();
+});
+
+test('the first press of Escape closes a dialog', async ({ app, page }) => {
+  await app.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await app.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('search forgives spelling mistakes', async ({ app, page }) => {
+  await app.press('/');
+  await page.keyboard.type('sara budgte');
+  await expect(app.rows.first()).toContainText('Q3 budget: where we landed', { timeout: 20_000 });
+});
+
+test('Focused and Other can be switched off', async ({ app, page }) => {
+  const tabs = page.getByRole('radiogroup', { name: 'Inbox section' });
+  const focused = Number(await app.list.getAttribute('aria-rowcount'));
+  await tabs.getByRole('radio', { name: 'Other' }).click();
+  await expect(app.thread('Why the Gulf is slow again')).toHaveCount(1);
+  const other = Number(await app.list.getAttribute('aria-rowcount'));
+
+  const settings = await app.openSettings('Mail');
+  await settings.getByRole('switch', { name: 'Focused and Other' }).click();
+  await app.press('Escape');
+  await expect(tabs).toHaveCount(0);
+  await expect(app.list).toHaveAttribute('aria-rowcount', String(focused + other));
+});

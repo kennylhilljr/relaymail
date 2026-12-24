@@ -1,5 +1,5 @@
-import type { Folder, FolderRole, Label, Thread } from '../schemas';
-import { hasRole, sortTime, type FolderMap } from '../views';
+import type { FolderRole, Label, Thread } from '../schemas';
+import { hasRole, isDiscarded, sortTime, type FolderMap } from '../views';
 
 /** A search box entry, split into Gmail-style operators and free text. */
 export interface MailQuery {
@@ -104,10 +104,6 @@ function matchesQuery(
     addresses.map(({ name, email }) => `${name} ${email}`.toLowerCase()).join('\n');
   const names = thread.labelIds.map((id) => labels.get(id)?.name.toLowerCase() ?? '');
   const files = thread.attachmentNames.join('\n').toLowerCase();
-  const discarded = thread.folderIds.every((id) => {
-    const folder: Folder | undefined = folders.get(id);
-    return folder?.role === 'trash' || folder?.role === 'spam';
-  });
   return (
     query.from.every((text) => people(thread.participants).includes(text)) &&
     query.to.every((text) => people(thread.recipients).includes(text)) &&
@@ -117,7 +113,7 @@ function matchesQuery(
     (!query.hasAttachment || thread.attachmentNames.length > 0) &&
     (query.unread === null || thread.unreadCount > 0 === query.unread) &&
     (!query.starred || thread.starred) &&
-    (query.role ? hasRole(thread, query.role, folders) : !discarded) &&
+    (query.role ? hasRole(thread, query.role, folders) : !isDiscarded(thread, folders)) &&
     (query.after === null || thread.lastMessageAt >= query.after) &&
     (query.before === null || thread.lastMessageAt < query.before)
   );

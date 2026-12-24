@@ -175,6 +175,7 @@ export function createDemoMailbox({ now, seed = 7, threads: count = 10_000 }: De
     replyToMessageId: null,
     cc: [],
     bcc: [],
+    quote: null,
     attachments: [],
     updatedAt: now - 3_600_000,
     ...fields,

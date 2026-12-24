@@ -18,6 +18,15 @@ export function createWebPlatform(): Platform {
       window.open(url, '_blank', 'noopener,noreferrer');
       return Promise.resolve();
     },
+    saveFile(name, data) {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(data);
+      link.download = name;
+      link.click();
+      // The browser has read the address by the next task.
+      setTimeout(() => URL.revokeObjectURL(link.href), 0);
+      return Promise.resolve();
+    },
     // A page has no native menu or global shortcut, so there is nothing to listen to.
     onHostCommand: () => () => undefined,
   };

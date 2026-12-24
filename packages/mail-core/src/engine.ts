@@ -12,7 +12,13 @@ import {
   type OutboxItem,
   type Thread,
 } from './schemas';
-import type { CollectionName, Collections, MailStore, StoredTypes } from './store/types';
+import {
+  COLLECTION_NAMES,
+  type CollectionName,
+  type Collections,
+  type MailStore,
+  type StoredTypes,
+} from './store/types';
 import { htmlToText } from './text';
 import { buildThread, byDate } from './threads';
 
@@ -24,6 +30,8 @@ export interface EngineChange {
   threadIds: readonly string[];
   /** New unread mail in an inbox, worth a notification. */
   arrived: readonly Message[];
+  /** Everything was read again and nothing new happened, so other tabs don't need to hear about it. */
+  reloaded: boolean;
 }
 
 export interface SyncState {
@@ -55,6 +63,8 @@ function groupByThread(messages: readonly Message[]): Map<string, Message[]> {
   return groups;
 }
 
+const IDLE: SyncState = { status: 'idle', error: null };
+
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 
 /**
@@ -66,8 +76,9 @@ export class MailEngine {
   readonly outbox: Outbox;
   readonly #options: EngineOptions;
   readonly #now: () => number;
-  readonly #accounts = new Map<string, Account>();
-  readonly #folders = new Map<string, Folder>();
+  // These two are replaced instead of edited, so a new reference always means new contents.
+  #accounts: ReadonlyMap<string, Account> = new Map();
+  #folders: ReadonlyMap<string, Folder> = new Map();
   readonly #threads = new Map<string, Thread>();
   readonly #adapters = new Map<string, MailAdapter>();
   readonly #syncStates = new Map<string, SyncState>();
@@ -91,37 +102,28 @@ export class MailEngine {
 
   static async open(options: EngineOptions): Promise<MailEngine> {
     const engine = new MailEngine(options);
-    await engine.reload();
+    await engine.#read();
     await engine.outbox.recover();
     return engine;
   }
 
   /** Reads everything again, for example after another tab changed it. */
-  async reload(): Promise<void> {
+  reload(): Promise<void> {
+    return this.#exclusive(() => this.#read());
+  }
+
+  async #read(): Promise<void> {
     const [accounts, folders, threads] = await Promise.all([
       this.store.accounts.all(),
       this.store.folders.all(),
       this.store.threads.all(),
     ]);
-    const refill = <T extends { id: string }>(map: Map<string, T>, items: readonly T[]) => {
-      map.clear();
-      for (const item of items) map.set(item.id, item);
-    };
-    refill(this.#accounts, accounts);
-    refill(this.#folders, folders);
-    refill(this.#threads, threads);
+    this.#accounts = new Map(accounts.map((account) => [account.id, account]));
+    this.#folders = new Map(folders.map((folder) => [folder.id, folder]));
+    this.#threads.clear();
+    for (const thread of threads) this.#threads.set(thread.id, thread);
     this.#threadList = threads;
-    this.#emit([
-      'accounts',
-      'folders',
-      'labels',
-      'threads',
-      'messages',
-      'tasks',
-      'events',
-      'drafts',
-      'outbox',
-    ]);
+    this.#emit([...COLLECTION_NAMES, 'settings'], [], [], true);
   }
 
   subscribe(listener: (change: EngineChange) => void): () => void {
@@ -132,6 +134,10 @@ export class MailEngine {
   /** The same array until a thread changes, so it is safe to memoize on. */
   get threads(): readonly Thread[] {
     return this.#threadList;
+  }
+
+  get accounts(): ReadonlyMap<string, Account> {
+    return this.#accounts;
   }
 
   get folders(): ReadonlyMap<string, Folder> {
@@ -147,7 +153,7 @@ export class MailEngine {
   }
 
   syncState(accountId: string): SyncState {
-    return this.#syncStates.get(accountId) ?? { status: 'idle', error: null };
+    return this.#syncStates.get(accountId) ?? IDLE;
   }
 
   attachment(message: Message, attachment: Attachment): Promise<string> {
@@ -218,8 +224,10 @@ export class MailEngine {
   async save<Name extends EditableName>(name: Name, items: readonly StoredTypes[Name][]): Promise<void> {
     const collections: Collections = this.store;
     await collections[name].put(items);
-    if (name === 'accounts')
-      for (const account of items as readonly Account[]) this.#accounts.set(account.id, account);
+    if (name === 'accounts') {
+      const saved = (items as readonly Account[]).map((account) => [account.id, account] as const);
+      this.#accounts = new Map([...this.#accounts, ...saved]);
+    }
     this.#emit([name]);
   }
 
@@ -248,7 +256,7 @@ export class MailEngine {
       await this.#saveThreads([], threadIds);
       this.#adapters.delete(accountId);
       this.#syncStates.delete(accountId);
-      await this.reload();
+      await this.#read();
     });
   }
 
@@ -302,8 +310,8 @@ export class MailEngine {
         );
         await this.store.folders.remove(gone.map((folder) => folder.id));
         await this.store.folders.put(page.folders);
-        for (const { id } of gone) this.#folders.delete(id);
-        for (const folder of page.folders) this.#folders.set(folder.id, folder);
+        const kept = [...this.#folders.values()].filter((folder) => folder.accountId !== accountId);
+        this.#folders = new Map([...kept, ...page.folders].map((folder) => [folder.id, folder]));
         kinds.add('folders');
       }
       if (page.labels) {
@@ -375,13 +383,18 @@ export class MailEngine {
 
   async #deliver(item: OutboxItem): Promise<void> {
     const { draft } = item;
+    const html = draft.html + (draft.quote ?? '');
     const account = this.#accounts.get(draft.accountId);
     if (!account) throw new Error('The account this was written from has been removed.');
     const original = draft.replyToMessageId
       ? await this.store.messages.get(draft.replyToMessageId)
       : undefined;
+    // An image that was inserted and then deleted from the text is still in the list.
+    const used = draft.attachments.filter(
+      ({ contentId }) => contentId === null || html.includes(`cid:${contentId}`),
+    );
     const attachments = await Promise.all(
-      draft.attachments.map(async ({ id, name, mimeType, contentId }) => {
+      used.map(async ({ id, name, mimeType, contentId }) => {
         const blob = await this.store.blobs.get(id);
         if (!blob) throw new Error(`The file ${name} is missing. Attach it again.`);
         return { name, mimeType, contentId, base64: blob.base64 };
@@ -394,8 +407,8 @@ export class MailEngine {
       cc: draft.cc,
       bcc: draft.bcc,
       subject: draft.subject,
-      html: draft.html,
-      text: htmlToText(draft.html),
+      html,
+      text: htmlToText(html),
       attachments,
       threadId: draft.threadId,
       inReplyTo: original?.messageId ?? null,
@@ -475,8 +488,9 @@ export class MailEngine {
     kinds: Iterable<ChangeKind>,
     threadIds: readonly string[] = [],
     arrived: readonly Message[] = [],
+    reloaded = false,
   ): void {
-    const change: EngineChange = { kinds: new Set(kinds), threadIds, arrived };
+    const change: EngineChange = { kinds: new Set(kinds), threadIds, arrived, reloaded };
     for (const listener of this.#listeners) listener(change);
   }
 }

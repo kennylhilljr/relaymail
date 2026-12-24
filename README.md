@@ -25,6 +25,14 @@ pnpm --filter desktop dev
 
 ## Check a change
 
+The browser tests need their own copies of Chromium and WebKit. Install them once:
+
+```bash
+pnpm --filter e2e exec playwright install chromium webkit
+```
+
+Then run all checks:
+
 ```bash
 pnpm typecheck
 pnpm lint

@@ -149,7 +149,10 @@ export const DraftSchema = z.object({
   cc: z.array(AddressSchema),
   bcc: z.array(AddressSchema),
   subject: z.string(),
+  /** What the user wrote. */
   html: z.string(),
+  /** HTML of the message being answered or forwarded. It goes under the text when the draft is sent. */
+  quote: z.string().nullable(),
   attachments: z.array(AttachmentSchema),
   updatedAt: Time,
 });

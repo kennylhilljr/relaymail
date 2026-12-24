@@ -20,7 +20,7 @@ export function hasRole(thread: Thread, role: FolderRole, folders: FolderMap): b
 }
 
 /** Every message is in the trash or marked as spam, so only those two folders show it. */
-function isDiscarded(thread: Thread, folders: FolderMap): boolean {
+export function isDiscarded(thread: Thread, folders: FolderMap): boolean {
   return thread.folderIds.every((id) => {
     const role = folders.get(id)?.role;
     return role === 'trash' || role === 'spam';

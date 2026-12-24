@@ -1,0 +1,75 @@
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
+
+/** The demo mailbox. Every test starts with a new browser profile, and so with the same mail. */
+export class App {
+  readonly list: Locator;
+  readonly rows: Locator;
+  readonly reader: Locator;
+  readonly subject: Locator;
+  readonly composer: Locator;
+  readonly tasks: Locator;
+
+  constructor(readonly page: Page) {
+    this.list = page.locator('#thread-list');
+    this.rows = this.list.getByRole('row');
+    this.reader = page.getByRole('region', { name: 'Conversation' });
+    this.subject = this.reader.getByRole('heading', { level: 2 });
+    this.composer = page.locator('[data-composer]');
+    this.tasks = page.getByRole('region', { name: 'Tasks' });
+  }
+
+  async open(): Promise<void> {
+    await this.page.goto('/');
+    await expect(this.rows.first()).toBeVisible({ timeout: 30_000 });
+  }
+
+  thread(subject: string): Locator {
+    return this.rows.filter({ hasText: subject });
+  }
+
+  /** The row of the conversation that is highlighted now, also after the highlight has moved on. */
+  async activeRow(): Promise<Locator> {
+    const id = await this.list.getAttribute('aria-activedescendant');
+    if (!id) throw new Error('No conversation is highlighted');
+    return this.list.locator(`[id="${id}"]`);
+  }
+
+  async press(...keys: string[]): Promise<void> {
+    for (const key of keys) await this.page.keyboard.press(key);
+  }
+
+  /** Runs a command or opens a place from the palette. */
+  async run(command: string): Promise<void> {
+    await this.press('ControlOrMeta+k');
+    await this.page.getByPlaceholder('Type a command or a place').fill(command);
+    await this.press('Enter');
+    await expect(this.page.getByRole('dialog')).toHaveCount(0);
+  }
+
+  async openSettings(page: string): Promise<Locator> {
+    await this.press('ControlOrMeta+,');
+    const dialog = this.page.getByRole('dialog', { name: 'Settings' });
+    await dialog.getByRole('button', { name: page, exact: true }).click();
+    return dialog;
+  }
+}
+
+/** Playwright looks into mail frames with scripts of its own, and the sandbox reports that it stopped them. */
+const OWN_NOISE = /^Blocked script execution in 'about:srcdoc'/;
+
+/** Opens the app, and fails when anything ends up in the console as an error. */
+export const test = base.extend<{ app: App }>({
+  app: async ({ page }, use) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error' && !OWN_NOISE.test(message.text())) errors.push(message.text());
+    });
+    const app = new App(page);
+    await app.open();
+    await use(app);
+    expect(errors).toEqual([]);
+  },
+});
+
+export { expect };

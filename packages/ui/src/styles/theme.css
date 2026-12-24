@@ -1,11 +1,43 @@
 /* Color roles. light-dark() follows the system, and data-theme on <html> overrides it. */
 :root {
   color-scheme: light dark;
-  --background: light-dark(#ffffff, #1b1b1d);
-  --foreground: light-dark(#1a1a1c, #f2f2f4);
-  --muted: light-dark(#f4f4f5, #26262a);
-  --muted-foreground: light-dark(#5f6066, #a2a3ab);
-  --border: light-dark(#e2e2e5, #34343a);
+
+  --background: light-dark(#ffffff, #1b1b1e);
+  --foreground: light-dark(#1b1b1f, #f1f1f4);
+  --card: light-dark(#ffffff, #222226);
+  --popover: light-dark(#ffffff, #28282d);
+  --muted: light-dark(#f4f4f6, #29292e);
+  --muted-foreground: light-dark(#5d5e67, #a6a7b1);
+  --accent: light-dark(#eeeef1, #313137);
+  --selected: light-dark(#fcece6, #3d261f);
+  --border: light-dark(#e3e3e8, #35353c);
+  --input: light-dark(#cdced6, #4b4b54);
+  --sidebar: light-dark(#f5f5f7, #222226);
+  --sidebar-accent: light-dark(#0000000f, #ffffff17);
+
+  /* Vermilion. Text on it is always white, and as text it needs the darker or lighter link color. */
+  --primary: light-dark(#c8390f, #cc4015);
+  --primary-hover: light-dark(#ae300b, #b53711);
+  --primary-foreground: #ffffff;
+  --link: light-dark(#b8330c, #ff9478);
+  --ring: light-dark(#c8390f99, #ff9478b3);
+
+  --destructive: light-dark(#bf222b, #ff8a82);
+  --star: light-dark(#b87400, #f2b53a);
+  /* Where a model runs: on this computer or network, or at a cloud provider. */
+  --local: light-dark(#1a7435, #5fd37c);
+  --cloud: light-dark(#0b5cc4, #86bcff);
+
+  /* Labels and avatars. Each one is readable on a 13% tint of itself. */
+  --label-gray: light-dark(#5d5e67, #b4b5bf);
+  --label-red: light-dark(#b3261e, #ff968e);
+  --label-orange: light-dark(#9c3f00, #ffac75);
+  --label-amber: light-dark(#7f5300, #f0c05a);
+  --label-green: light-dark(#1b6a32, #74d78e);
+  --label-teal: light-dark(#0a6464, #64d2d1);
+  --label-blue: light-dark(#1a5fb4, #8fbdff);
+  --label-violet: light-dark(#6b3fc0, #c6abff);
+  --label-pink: light-dark(#a8285f, #ffa3c8);
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -17,20 +49,80 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-selected: var(--selected);
   --color-border: var(--border);
+  --color-input: var(--input);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-link: var(--link);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-star: var(--star);
+  --color-local: var(--local);
+  --color-cloud: var(--cloud);
   /* San Francisco on Apple devices, Inter everywhere else. */
   --font-sans: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', sans-serif;
+}
+
+/* A colored label or avatar. Set --tint to one of the label colors. */
+@utility tint {
+  background: color-mix(in srgb, var(--tint) 13%, transparent);
+  color: var(--tint);
 }
 
 @layer base {
   * {
     border-color: var(--border);
   }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
   body {
+    overflow: hidden;
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+}
+
+/* Toasts. sonner sets these too, so this selector has to be more specific than its own. */
+:root [data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--popover);
+  --normal-text: var(--foreground);
+  --normal-border: var(--border);
+  font-family: inherit;
+}
+
+/* The Mac window itself is see-through, so the system's sidebar material shows behind the sidebar. */
+:root[data-platform='macos'],
+:root[data-platform='macos'] body {
+  background: transparent;
+}
+:root[data-platform='macos'] {
+  --sidebar: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

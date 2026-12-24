@@ -1,0 +1,78 @@
+import { expect, test, type App } from './app';
+
+async function write(app: App, subject: string): Promise<void> {
+  await app.press('c');
+  await app.composer.getByLabel('To', { exact: true }).fill('priy');
+  await app.press('Enter');
+  await expect(app.composer.getByLabel('Remove Priya Nair')).toBeVisible();
+  await app.composer.getByLabel('Subject').fill(subject);
+  await app.composer.getByLabel('Message').click();
+  await app.page.keyboard.type('See you at eight.');
+}
+
+test('a message can be taken back, and goes out when it is not', async ({ app, page }) => {
+  const settings = await app.openSettings('Mail');
+  await settings.getByRole('slider', { name: 'Seconds to undo' }).press('Home');
+  await expect(settings.getByText('5 sec')).toBeVisible();
+  await app.press('Escape');
+
+  await write(app, 'Breakfast on Friday');
+  await app.press('ControlOrMeta+Enter');
+  await expect(app.composer).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(app.composer.getByLabel('Subject')).toHaveValue('Breakfast on Friday');
+  await expect(app.composer.getByLabel('Message')).toContainText('See you at eight.');
+  await expect(app.composer.getByLabel('Remove Priya Nair')).toBeVisible();
+
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('Message sent')).toBeVisible({ timeout: 15_000 });
+  await app.press('g', 't');
+  await expect(app.rows.first()).toContainText('Breakfast on Friday');
+});
+
+test('a message waits for its time under Scheduled', async ({ app, page }) => {
+  await write(app, 'Good morning');
+  await app.composer.getByRole('button', { name: 'Send later' }).click();
+  await expect(page.getByText('RelayMail has to be open at that time.')).toBeVisible();
+  await page.getByRole('button', { name: /^Tomorrow morning/ }).click();
+  await expect(app.composer).toHaveCount(0);
+  await app.press('g', 'c');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Good morning' })).toContainText('Tomorrow');
+});
+
+test('it asks before a message goes out without what it needs', async ({ app }) => {
+  await app.press('c');
+  await app.composer.getByLabel('Subject').fill('The report');
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(app.composer.getByRole('alert')).toHaveText('Add at least one recipient.');
+
+  await app.composer.getByLabel('To', { exact: true }).fill('dana@');
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(app.composer.getByRole('alert')).toContainText('“dana@” is not an email address.');
+  await app.composer.getByLabel('Remove dana@').click();
+
+  await app.composer.getByLabel('To', { exact: true }).fill('dana@harborline.example');
+  await app.composer.getByLabel('Message').click();
+  await app.page.keyboard.type('The numbers are attached.');
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(app.composer.getByRole('alert')).toContainText('nothing is attached');
+});
+
+test('files, pictures and templates end up in the message', async ({ app, page }) => {
+  await app.press('c');
+  await app.composer
+    .getByLabel('Files to attach')
+    .setInputFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('One. Two.') });
+  await expect(app.composer.getByRole('list', { name: 'Attached files' })).toContainText('plan.txt');
+
+  const pixel =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  await app.composer
+    .getByLabel('Pictures to insert')
+    .setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') });
+  await expect(app.composer.getByLabel('Message').locator('img[src^="data:"]')).toHaveCount(1);
+
+  await app.composer.getByRole('button', { name: 'Templates' }).click();
+  await page.getByRole('menuitem', { name: 'Got it' }).click();
+  await expect(app.composer.getByLabel('Message')).toContainText('I will get back to you');
+});

@@ -1,0 +1,61 @@
+import { CalendarClock, Pencil, Send, TriangleAlert } from 'lucide-react';
+import { useCollection } from '../app/queries';
+import { useRuntime } from '../app/runtime-context';
+import { EmptyState } from '../components/empty-state';
+import { Button } from '../components/ui/button';
+import { formatUpcoming } from '../lib/format';
+import { useNow } from '../lib/use-now';
+import { recipientNames } from './draft-list';
+
+/** Messages that wait for their time, and messages that could not be sent. */
+export function OutboxList() {
+  const { actions, engine } = useRuntime();
+  const now = useNow();
+  const items = useCollection('outbox')
+    .filter((item) => item.scheduled || item.state === 'failed')
+    .sort((a, b) => a.sendAt - b.sendAt);
+  if (items.length === 0) {
+    return (
+      <EmptyState icon={CalendarClock} title="Nothing scheduled">
+        Pick a time from the arrow next to Send, and the message waits here.
+      </EmptyState>
+    );
+  }
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <p className="border-b bg-muted px-4 py-2 text-xs text-muted-foreground">
+        RelayMail has to be open when a message is due. If it isn’t, the message goes out the next time you
+        open it.
+      </p>
+      <ul>
+        {items.map((item) => (
+          <li key={item.id} className="border-b px-4 py-2.5">
+            <div className="flex items-baseline gap-2">
+              <span className="truncate">{recipientNames(item.draft)}</span>
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                {item.state === 'failed' ? 'Not sent' : formatUpcoming(item.sendAt, now)}
+              </span>
+            </div>
+            <div className="truncate font-medium">{item.draft.subject || 'No subject'}</div>
+            {item.error && (
+              <p className="mt-1 flex gap-1.5 text-destructive">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                {item.error}
+              </p>
+            )}
+            <div className="mt-2 flex gap-1.5">
+              <Button size="sm" variant="outline" onClick={() => void actions.editOutgoing(item.id)}>
+                <Pencil className="size-3.5" aria-hidden />
+                Edit
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void engine.outbox.sendNow(item.id)}>
+                <Send className="size-3.5" aria-hidden />
+                {item.state === 'failed' ? 'Try again' : 'Send now'}
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

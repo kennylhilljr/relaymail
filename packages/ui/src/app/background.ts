@@ -1,0 +1,72 @@
+import { displayName, isInInbox, type ChangeKind, type MailEngine } from '@relaymail/mail-core';
+import type { Platform } from '@relaymail/platform';
+import { useSettings } from '../state/settings';
+
+const SYNC_EVERY = 60_000;
+
+/** Tells other tabs what changed here, and reads again what they changed. */
+function shareWithOtherTabs(engine: MailEngine, reloadSettings: () => void): void {
+  const tabs = new BroadcastChannel('relaymail');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  engine.subscribe(({ kinds, reloaded }) => {
+    const changed = [...kinds].filter((kind) => kind !== 'sync');
+    if (!reloaded && changed.length > 0) tabs.postMessage(changed);
+  });
+  tabs.onmessage = ({ data }: MessageEvent<ChangeKind[]>) => {
+    if (data.every((kind) => kind === 'settings')) return reloadSettings();
+    clearTimeout(timer);
+    timer = setTimeout(() => void engine.reload(), 250);
+  };
+}
+
+function reportUnread(engine: MailEngine, platform: Platform): void {
+  let reported = -1;
+  const report = () => {
+    const unread = engine.threads.filter(
+      (thread) => thread.unreadCount > 0 && isInInbox(thread, engine.folders),
+    ).length;
+    if (unread === reported) return;
+    reported = unread;
+    void platform.setUnreadCount(unread);
+  };
+  engine.subscribe(({ kinds }) => {
+    if (kinds.has('threads')) report();
+  });
+  report();
+}
+
+/** Sends due mail, wakes snoozed threads, fetches new mail and announces it. */
+function runMailLoop(engine: MailEngine, platform: Platform): void {
+  const sync = () => {
+    for (const id of engine.accounts.keys()) void engine.sync(id);
+  };
+  sync();
+  setInterval(sync, SYNC_EVERY);
+  setInterval(() => void engine.tick(), 1000);
+  window.addEventListener('online', sync);
+  engine.subscribe(({ arrived }) => {
+    const [first, ...more] = arrived;
+    if (!first || !useSettings.getState().notifications) return;
+    void platform.notify(
+      more.length === 0
+        ? { title: displayName(first.from), body: first.subject }
+        : {
+            title: `${arrived.length} new messages`,
+            body: arrived.map(({ from }) => displayName(from)).join(', '),
+          },
+    );
+  });
+}
+
+export function startBackgroundWork(
+  { engine, platform }: { engine: MailEngine; platform: Platform },
+  reloadSettings: () => void,
+): void {
+  shareWithOtherTabs(engine, reloadSettings);
+  reportUnread(engine, platform);
+  // Only one tab holds the lock, so a message is never sent twice. When that tab closes, the next one takes over.
+  void navigator.locks.request('relaymail-background', () => {
+    runMailLoop(engine, platform);
+    return new Promise(() => undefined);
+  });
+}
