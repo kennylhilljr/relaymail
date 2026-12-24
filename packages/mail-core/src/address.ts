@@ -1,4 +1,4 @@
-import { AddressSchema, type Address } from './schemas';
+import { RecipientSchema, type Address } from './schemas';
 
 /** Splits on commas and semicolons that are not inside quotes or angle brackets. */
 function splitList(input: string): string[] {
@@ -16,7 +16,7 @@ export function parseAddressList(input: string): { valid: Address[]; invalid: st
     const candidate = named
       ? { name: (named[1] ?? '').trim(), email: (named[2] ?? '').trim() }
       : { name: '', email: text };
-    const parsed = AddressSchema.safeParse(candidate);
+    const parsed = RecipientSchema.safeParse(candidate);
     if (parsed.success) valid.push(parsed.data);
     else invalid.push(text);
   }

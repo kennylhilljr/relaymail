@@ -1,4 +1,216 @@
 import { z } from 'zod';
 
-export const AddressSchema = z.object({ name: z.string(), email: z.email() });
+const Id = z.string().min(1);
+/** Epoch milliseconds. */
+const Time = z.number().int();
+
+/** Colors the theme defines for both light and dark mode. */
+export const ColorSchema = z.enum([
+  'gray',
+  'red',
+  'orange',
+  'amber',
+  'green',
+  'teal',
+  'blue',
+  'violet',
+  'pink',
+]);
+export type Color = z.infer<typeof ColorSchema>;
+
+/** An address as it arrived. Headers can hold anything, so `email` is not checked here. */
+export const AddressSchema = z.object({ name: z.string(), email: z.string() });
 export type Address = z.infer<typeof AddressSchema>;
+
+/** An address the user wants to write to. */
+export const RecipientSchema = AddressSchema.extend({ email: z.email() });
+
+export const AccountSchema = z.object({
+  id: Id,
+  provider: z.enum(['demo', 'gmail', 'microsoft', 'imap']),
+  name: z.string(),
+  email: z.email(),
+  color: ColorSchema,
+  /** HTML added under new messages. */
+  signature: z.string(),
+});
+export type Account = z.infer<typeof AccountSchema>;
+
+export const FolderRoleSchema = z.enum(['inbox', 'archive', 'sent', 'trash', 'spam', 'custom']);
+export type FolderRole = z.infer<typeof FolderRoleSchema>;
+
+export const FolderSchema = z.object({
+  id: Id,
+  accountId: Id,
+  name: z.string(),
+  parentId: Id.nullable(),
+  role: FolderRoleSchema,
+});
+export type Folder = z.infer<typeof FolderSchema>;
+
+export const LabelSchema = z.object({ id: Id, accountId: Id, name: z.string(), color: ColorSchema });
+export type Label = z.infer<typeof LabelSchema>;
+
+export const AttachmentSchema = z.object({
+  id: Id,
+  name: z.string(),
+  mimeType: z.string(),
+  size: z.number().int().nonnegative(),
+  /** Set for images shown inside the message, which refer to it as cid:... */
+  contentId: z.string().nullable(),
+});
+export type Attachment = z.infer<typeof AttachmentSchema>;
+
+export const MessageSchema = z.object({
+  id: Id,
+  accountId: Id,
+  threadId: Id,
+  folderId: Id,
+  labelIds: z.array(Id),
+  from: AddressSchema,
+  replyTo: z.array(AddressSchema),
+  to: z.array(AddressSchema),
+  cc: z.array(AddressSchema),
+  bcc: z.array(AddressSchema),
+  subject: z.string(),
+  text: z.string(),
+  html: z.string().nullable(),
+  sentAt: Time,
+  read: z.boolean(),
+  starred: z.boolean(),
+  attachments: z.array(AttachmentSchema),
+  /** The Message-ID header, used to thread replies. */
+  messageId: z.string().nullable(),
+  references: z.array(z.string()),
+  /** Sent by a list or a machine, according to its headers. */
+  bulk: z.boolean(),
+});
+export type Message = z.infer<typeof MessageSchema>;
+
+export const CategorySchema = z.enum(['needs-reply', 'fyi', 'newsletter', 'receipt']);
+export type Category = z.infer<typeof CategorySchema>;
+
+/** One row in the message list. Built from the thread's messages by `buildThread`. */
+export const ThreadSchema = z.object({
+  id: Id,
+  accountId: Id,
+  subject: z.string(),
+  snippet: z.string(),
+  /** Everyone who wrote in the thread, in order of first message. */
+  participants: z.array(AddressSchema),
+  /** Who the latest message went to. */
+  recipients: z.array(AddressSchema),
+  folderIds: z.array(Id),
+  labelIds: z.array(Id),
+  lastMessageAt: Time,
+  messageCount: z.number().int(),
+  unreadCount: z.number().int(),
+  starred: z.boolean(),
+  attachmentNames: z.array(z.string()),
+  category: CategorySchema,
+  focused: z.boolean(),
+  /** Who chose `category` and `focused`. Only 'rules' may be overwritten when new mail arrives. */
+  sortedBy: z.enum(['rules', 'ai', 'user']),
+  snoozedUntil: Time.nullable(),
+  /** When it came back from snooze. Lifts it to the top of the list. */
+  resurfacedAt: Time.nullable(),
+});
+export type Thread = z.infer<typeof ThreadSchema>;
+
+export const TaskSchema = z.object({
+  id: Id,
+  title: z.string().min(1),
+  notes: z.string(),
+  dueAt: Time.nullable(),
+  done: z.boolean(),
+  createdAt: Time,
+  threadId: Id.nullable(),
+});
+export type Task = z.infer<typeof TaskSchema>;
+
+export const CalendarEventSchema = z.object({
+  id: Id,
+  title: z.string().min(1),
+  startsAt: Time,
+  endsAt: Time,
+  allDay: z.boolean(),
+  location: z.string(),
+  notes: z.string(),
+  threadId: Id.nullable(),
+});
+export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
+
+export const DraftSchema = z.object({
+  id: Id,
+  accountId: Id,
+  threadId: Id.nullable(),
+  replyToMessageId: Id.nullable(),
+  to: z.array(AddressSchema),
+  cc: z.array(AddressSchema),
+  bcc: z.array(AddressSchema),
+  subject: z.string(),
+  html: z.string(),
+  attachments: z.array(AttachmentSchema),
+  updatedAt: Time,
+});
+export type Draft = z.infer<typeof DraftSchema>;
+
+/** Bytes of a file attached to a draft, stored under the attachment's id. */
+export const BlobSchema = z.object({ id: Id, base64: z.string() });
+export type StoredBlob = z.infer<typeof BlobSchema>;
+
+/** A message on its way out. Undo Send and Schedule Send differ only in `sendAt` and `scheduled`. */
+export const OutboxItemSchema = z.object({
+  id: Id,
+  draft: DraftSchema,
+  sendAt: Time,
+  scheduled: z.boolean(),
+  state: z.enum(['queued', 'sending', 'failed']),
+  error: z.string().nullable(),
+});
+export type OutboxItem = z.infer<typeof OutboxItemSchema>;
+
+export const SnippetSchema = z.object({ id: Id, name: z.string().min(1), html: z.string() });
+export type Snippet = z.infer<typeof SnippetSchema>;
+
+/** A local edit the provider still has to hear about. */
+export const MailChangeSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('read'), messageIds: z.array(Id), read: z.boolean() }),
+  z.object({ type: z.literal('star'), messageIds: z.array(Id), starred: z.boolean() }),
+  z.object({ type: z.literal('label'), messageIds: z.array(Id), labelId: Id, on: z.boolean() }),
+  z.object({ type: z.literal('move'), messageIds: z.array(Id), from: FolderSchema, to: FolderSchema }),
+]);
+export type MailChange = z.infer<typeof MailChangeSchema>;
+
+export const PendingChangeSchema = z.object({
+  id: Id,
+  accountId: Id,
+  change: MailChangeSchema,
+  createdAt: Time,
+  attempts: z.number().int(),
+});
+export type PendingChange = z.infer<typeof PendingChangeSchema>;
+
+/** What a provider needs to send one message. */
+export const OutgoingMessageSchema = z.object({
+  id: Id,
+  from: RecipientSchema,
+  to: z.array(RecipientSchema),
+  cc: z.array(RecipientSchema),
+  bcc: z.array(RecipientSchema),
+  subject: z.string(),
+  text: z.string(),
+  html: z.string(),
+  attachments: z.array(
+    z.object({
+      name: z.string(),
+      mimeType: z.string(),
+      contentId: z.string().nullable(),
+      base64: z.string(),
+    }),
+  ),
+  threadId: Id.nullable(),
+  inReplyTo: z.string().nullable(),
+  references: z.array(z.string()),
+});
+export type OutgoingMessage = z.infer<typeof OutgoingMessageSchema>;

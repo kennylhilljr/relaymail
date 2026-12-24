@@ -1,0 +1,41 @@
+import Dexie from 'dexie';
+import type { Message } from '../schemas';
+import { buildCollections, COLLECTION_NAMES, type MailStore } from './types';
+
+interface Setting {
+  key: string;
+  value: unknown;
+}
+
+export function openDexieStore(name: string): MailStore {
+  const db = new Dexie(name);
+  db.version(1).stores({
+    ...Object.fromEntries(COLLECTION_NAMES.map((collection) => [collection, 'id'])),
+    messages: 'id, threadId',
+    settings: 'key',
+  });
+  const settings = db.table<Setting, string>('settings');
+
+  return {
+    ...buildCollections((collection) => {
+      const table = db.table<{ id: string }, string>(collection);
+      return {
+        all: () => table.toArray(),
+        get: (id) => table.get(id),
+        put: async (items) => void (await table.bulkPut([...items])),
+        remove: (ids) => table.bulkDelete([...ids]),
+      };
+    }),
+    messagesInThreads: (threadIds) =>
+      db
+        .table<Message, string>('messages')
+        .where('threadId')
+        .anyOf([...threadIds])
+        .toArray(),
+    getSetting: async (key) => (await settings.get(key))?.value,
+    setSetting: async (key, value) => void (await settings.put({ key, value })),
+    clear: async () => {
+      await db.transaction('rw', db.tables, () => Promise.all(db.tables.map((table) => table.clear())));
+    },
+  };
+}

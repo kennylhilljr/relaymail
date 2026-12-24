@@ -12,7 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@relaymail/platform": "workspace:*"
+    "@relaymail/platform": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@relaymail/config": "workspace:*",

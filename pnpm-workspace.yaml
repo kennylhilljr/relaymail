@@ -25,12 +25,15 @@ catalog:
   '@vitejs/plugin-react': 6.4.0
   class-variance-authority: 0.7.1
   clsx: 2.1.1
+  dexie: 4.4.7
   eslint: 10.17.0
   eslint-plugin-react-hooks: 7.1.1
+  fake-indexeddb: 6.2.9
   globals: 17.15.1
   hono: 5.0.5
   jsdom: 31.3.0
   lucide-react: 1.96.0
+  minisearch: 7.3.0
   prettier: 3.10.3
   radix-ui: 1.9.1
   react: 19.3.1
