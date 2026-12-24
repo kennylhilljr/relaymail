@@ -1,0 +1,36 @@
+# RelayMail
+
+RelayMail is an email client for the browser and macOS. It has Gmail's keyboard-driven threads and labels, Outlook's split panes, folders and task drawer, and an AI layer that runs on your own machine through Ollama or on Gemini, Claude or GPT with your own key.
+
+It starts on demo mail, so you can try everything before you connect an account.
+
+## Run it
+
+You need Node 24 or later and pnpm 12.
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Open http://localhost:5173. The API runs beside it on port 8787.
+
+## Run the Mac app
+
+You also need the Xcode Command Line Tools and Rust 1.95 or later.
+
+```bash
+pnpm --filter desktop dev
+```
+
+## Check a change
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+pnpm e2e
+```
+
+`CLAUDE.md` explains how the code is laid out and which rules it has to follow.

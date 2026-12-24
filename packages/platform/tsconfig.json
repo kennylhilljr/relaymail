@@ -1,0 +1,4 @@
+{
+  "extends": "@relaymail/config/tsconfig.base.json",
+  "include": ["src"]
+}
