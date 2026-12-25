@@ -79,6 +79,7 @@ These rules hold from the first line of AI code, including tests and debug code.
 5. Keys, tokens and mail content are never logged. `console` is a lint error for that reason.
 6. AI code outside `packages/ai-core` is a lint error, and so is importing AI SDK telemetry or its hosted gateway.
 7. The AI has no tools. It can suggest a reply or a task, but only a click sends or saves anything.
+8. A suggested answer may only draw on mail that everybody who gets it has seen. `mailForAnswer` picks it.
 
 ## Mail from strangers
 

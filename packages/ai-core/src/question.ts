@@ -1,5 +1,7 @@
 /** A question in everyday words, taken apart for the search. */
 export interface Question {
+  /** As the user typed it. */
+  text: string;
   /** The words worth looking for, in lower case. */
   words: string[];
   /** When the mail it asks about was sent. `to` is the first moment after that. */
@@ -11,9 +13,10 @@ const FILLER = new Set(
   (
     'a about after again all also am an and any anybody anyone anything are as ask asked asking at be been ' +
     'before between but by came can come coming could did do does down during email emails ever everything ' +
-    'find for from gave get getting give go got had happen happened happening has have he her him his how i ' +
-    'if in into is it its just know latest let list mail mails many me mention mentioned message messages ' +
-    'much my need needs never new news of off on or our out over per please read received regarding reply ' +
+    'find first for from gave get getting give go got had happen happened happening has have he her him his ' +
+    'how i if in into is it its just know last latest let list mail mails many me mention mentioned message ' +
+    'messages much my need needs never new news not now of off on or our out over per please read received ' +
+    'regarding reply ' +
     'said say saying says send sent she should show since so some somebody someone something still summarize ' +
     'tell than thanks that the their them then there these they thing things think this those to told too ' +
     'under until up us via want was we were what whats when where whether which who whom whose why will with ' +
@@ -70,8 +73,10 @@ export function readQuestion(text: string, now = Date.now()): Question {
     break;
   }
   const words = rest
-    .replace(/['’](?:s|re|ll|ve|d|m|t)\b/g, '')
+    // "Didn't" and "can't" say as little as "did" and "can".
+    .replace(/\p{L}+n['’]t\b/gu, ' ')
+    .replace(/['’](?:s|re|ll|ve|d|m)\b/g, '')
     .split(/[\p{Z}\p{P}\p{Cc}]+/u)
     .filter((word) => word !== '' && !FILLER.has(word));
-  return { words: [...new Set(words)], span };
+  return { text, words: [...new Set(words)], span };
 }

@@ -27,9 +27,7 @@ export const RepliesSchema = z.object({
 });
 export type Replies = z.infer<typeof RepliesSchema>;
 
-export const TriageSchema = z.object({
-  items: z.array(z.object({ number: z.number().int(), category: CategorySchema, focused: z.boolean() })),
-});
+export const TriageSchema = z.object({ category: CategorySchema, focused: z.boolean() });
 export type Triage = z.infer<typeof TriageSchema>;
 
 /** The start of the day an action item is due, or null if the model wrote something else. */
@@ -37,16 +35,9 @@ export function dueTime(due: string | null): number | null {
   const [, year, month, date] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due?.trim() ?? '') ?? [];
   if (!year) return null;
   const time = new Date(Number(year), Number(month) - 1, Number(date));
-  // February 31 would turn into a day in March, and month 13 into next January.
-  return time.getMonth() === Number(month) - 1 ? time.getTime() : null;
-}
-
-/** Matches the result with the messages that were numbered in the prompt. Made-up numbers are ignored. */
-export function sortedMessages<T>({ items }: Triage, messages: readonly T[]) {
-  return items.flatMap(({ number, category, focused }) => {
-    const message = messages[number - 1];
-    return message === undefined ? [] : [{ message, category, focused }];
-  });
+  // February 31 would turn into a day in March, month 13 into next January, and the year 26 into 1926.
+  const isSame = time.getFullYear() === Number(year) && time.getMonth() === Number(month) - 1;
+  return isSame ? time.getTime() : null;
 }
 
 /** Splits an answer into text and the numbers of the messages it refers to, as in [2] or [1, 3]. */
