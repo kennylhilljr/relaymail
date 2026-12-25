@@ -48,6 +48,11 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { '/api': `http://127.0.0.1:${RELAYMAIL_API_PORT || 7993}` },
+    // Without the first, pages on any other port of this computer could read the mail.
+    cors: false,
+    headers: { 'X-Frame-Options': 'DENY' },
+    // The host name is passed on as it is. A server that wasn't started for development refuses this one, so
+    // that real accounts don't end up here.
+    proxy: { '/api': { target: `http://127.0.0.1:${RELAYMAIL_API_PORT || 7993}`, changeOrigin: false } },
   },
 });

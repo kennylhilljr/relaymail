@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "start": "turbo run build --filter=@relaymail/web --filter=@relaymail/api && RELAYMAIL_WEB_DIR=../web/dist pnpm --filter @relaymail/api start",
     "dev": "turbo run dev --filter=@relaymail/web --filter=@relaymail/api",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",

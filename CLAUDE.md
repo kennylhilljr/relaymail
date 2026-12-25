@@ -1,6 +1,6 @@
 # RelayMail
 
-An email client for the browser and macOS. The same React UI runs in both. AI features use a local Ollama server by default, or Gemini, Claude or GPT with the user's own key.
+An email client for the browser and macOS. The same React UI runs in both. AI features are not built yet. They will use a local Ollama server by default, or Gemini, Claude or GPT with the user's own key.
 
 ## Where things live
 
@@ -11,7 +11,7 @@ An email client for the browser and macOS. The same React UI runs in both. AI fe
 | `apps/api`           | Hono server the web app relies on for anything a page can't do safely.    |
 | `packages/ui`        | Every screen and component, plus the theme. Both apps mount its `App`.    |
 | `packages/mail-core` | Mail schemas, storage, search and provider adapters.                      |
-| `packages/ai-core`   | Model names, privacy policy, providers, prompts and AI tasks.             |
+| `packages/ai-core`   | Schemas of the AI settings. All other AI code will go here too.           |
 | `packages/platform`  | The `Platform` interface. Types only.                                     |
 | `packages/config`    | Shared TypeScript and ESLint settings.                                    |
 | `e2e`                | Playwright tests that drive a production build of the web app.            |
@@ -22,7 +22,8 @@ Packages export their TypeScript source, so nothing has to be built before anoth
 
 | Command                     | What it does                                             |
 | --------------------------- | -------------------------------------------------------- |
-| `pnpm dev`                  | Web app on port 5173 and API on port 7993                |
+| `pnpm start`                | The finished app on port 7993, built first if needed     |
+| `pnpm dev`                  | Web app on port 5173 and API on 7993, with live reload   |
 | `pnpm --filter desktop dev` | Mac app with live reload                                 |
 | `pnpm build`                | Production build of every app's web and server code      |
 | `pnpm typecheck`            | TypeScript in every package                              |
@@ -69,7 +70,7 @@ Only `apps/desktop` may import `@tauri-apps/*`. When the UI needs something from
 
 ## AI privacy
 
-These rules hold everywhere, including tests and debug code.
+These rules hold from the first line of AI code, including tests and debug code.
 
 1. Mail content goes to a cloud provider only when the user asks for that action, or through an automation the user has switched on.
 2. Local-Only Mode blocks every cloud call. The policy in `packages/ai-core` decides, and the host underneath checks again: Rust on the Mac, the API on the web. Never remove either check.

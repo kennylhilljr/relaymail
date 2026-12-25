@@ -7,11 +7,12 @@ import { openDatabase } from './vault';
 
 function start(): void {
   const config = loadConfig(process.env);
-  const { host, port, masterKey, dataDir } = config;
+  const { host, port, masterKey, dataDir, webDir, publicUrl } = config;
   const database = masterKey ? openDatabase(join(dataDir, 'relaymail.db')) : null;
   const { fetch } = createApp({ config, database, log });
   const server = serve({ fetch, hostname: host, port }, (address) => {
-    process.stdout.write(`RelayMail API on http://${address.address}:${address.port}\n`);
+    const own = `http://${address.address}:${address.port}`;
+    process.stdout.write(webDir ? `Open RelayMail at ${publicUrl}\n` : `RelayMail API on ${own}\n`);
     if (!masterKey) process.stdout.write('RELAYMAIL_MASTER_KEY is not set, so there is only demo mail.\n');
   });
   server.on('error', (error: NodeJS.ErrnoException) =>

@@ -1,6 +1,6 @@
 # Connect your mail accounts
 
-RelayMail has a small server that signs in to your accounts. It keeps your passwords and tokens encrypted on your computer, and the app only gets the mail. `pnpm dev` starts it together with the web app.
+RelayMail has a small server that signs in to your accounts. It keeps your passwords and tokens encrypted on your computer, and the app only gets the mail.
 
 ## Give the server a key
 
@@ -11,13 +11,22 @@ cp -n env.example .env
 openssl rand -base64 32
 ```
 
-Open `.env`, put the line that OpenSSL printed after `RELAYMAIL_MASTER_KEY=`, and start `pnpm dev` again. Accounts with a password can now be added in Settings > Accounts. Gmail and Outlook need one more step each, described below.
+Open `.env` and put the line that OpenSSL printed after `RELAYMAIL_MASTER_KEY=`.
 
 Keep the key. If it changes, the server refuses to start, because it can no longer read what it saved. The way out is to delete the folder `~/.relaymail` and to sign in to your accounts again. Your mail stays with your provider all along.
 
-Always open RelayMail at `http://localhost:5173`. With `127.0.0.1` in the address, signing in doesn't work, because the browser treats the two as different sites.
+## Start RelayMail
 
-The server uses port 7993. If another program already has that one, set `RELAYMAIL_API_PORT` in `.env` to a free port and use it in the redirect addresses below as well. The Mac app only knows 7993.
+```bash
+pnpm install
+pnpm start
+```
+
+Open http://localhost:7993. Accounts with a password can now be added in Settings > Accounts. Gmail and Outlook need one more step each, described below. The server reads `.env` only when it starts, so after every change press Ctrl+C and run `pnpm start` again.
+
+Always use exactly that address. With `127.0.0.1` in it, signing in doesn't work, because the browser treats the two as different sites. If another program already has port 7993, set `RELAYMAIL_API_PORT` in `.env` to a free one and use it here and in the redirect addresses below. The Mac app only knows 7993.
+
+Don't read your mail with `pnpm dev`, which is meant for work on the code. Its page lacks one of the protections against malicious mail, and any other project that later runs on the same port can read what it stored. That is why it has accounts of its own, kept in `~/.relaymail/dev`.
 
 ## Gmail and Google Workspace
 
@@ -28,7 +37,7 @@ Google lets an app read mail only after somebody has registered it, so you regis
 3. Open https://console.cloud.google.com/auth/overview, click "Get started" and fill in a name and your address. Choose the audience "External", or "Internal" if you have Google Workspace and only want accounts of your organization.
 4. For "External", go to "Audience" and add your Gmail address under "Test users".
 5. Go to "Clients", click "Create client" and choose the type "Web application". Under "Authorized redirect URIs", add `http://localhost:7993/api/oauth/gmail/callback`.
-6. Google shows the client secret only this one time. Copy it and the client ID into `.env`, after `RELAYMAIL_GOOGLE_CLIENT_SECRET=` and `RELAYMAIL_GOOGLE_CLIENT_ID=`, and start `pnpm dev` again.
+6. Google shows the client secret only this one time. Copy it and the client ID into `.env`, after `RELAYMAIL_GOOGLE_CLIENT_SECRET=` and `RELAYMAIL_GOOGLE_CLIENT_ID=`, and start RelayMail again.
 
 While the app has the status "Testing", [Google ends every sign-in after seven days](https://support.google.com/cloud/answer/15549945). To stop that, click "Publish app" under "Audience". You don't have to send the app in for review as long as [fewer than 100 people use it](https://support.google.com/cloud/answer/13464323), but Google then shows a warning about an unverified app that you have to click past.
 
@@ -45,7 +54,7 @@ Microsoft wants a registration too. For that you need [an Azure account with a s
 3. Copy the "Application (client) ID" into `.env`, after `RELAYMAIL_MICROSOFT_CLIENT_ID=`.
 4. Under "Authentication", add a redirect URI for the platform "Web": `http://localhost:7993/api/oauth/microsoft/callback`.
 5. Under "Certificates & secrets", select "New client secret". Copy its "Value", which Microsoft shows only once, into `.env` after `RELAYMAIL_MICROSOFT_CLIENT_SECRET=`.
-6. Start `pnpm dev` again.
+6. Start RelayMail again.
 
 The secret runs out after the time you chose, [two years at most](https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-credentials). Then make a new one and replace it in `.env`.
 
@@ -75,26 +84,24 @@ If your organization uses Zoho with its own domain, the servers are `imappro.zoh
 
 ## The Mac app
 
-The Mac app uses the same server, on port 7993 of the same Mac. `pnpm dev` works for that too. To run the server without the web app:
-
-```bash
-pnpm --filter @relaymail/api build
-pnpm --filter @relaymail/api start
-```
-
-Google and Microsoft show their sign-in pages in your browser. When you are done there, go back to RelayMail.
+The Mac app uses the same server, on port 7993 of the same Mac, so `pnpm start` has to be running for it too. Google and Microsoft show their sign-in pages in your browser. When you are done there, go back to RelayMail.
 
 ## Run it on another computer
 
-The server can show the web app as well, so that you can open RelayMail from anywhere. Build everything with `pnpm build`, put a proxy with a certificate in front of port 7993, and fill in these lines in `.env` with your own address:
+RelayMail can also run on a server of yours, so that you can open it from anywhere. Put a proxy with a certificate in front of port 7993 and make an access password:
+
+```bash
+openssl rand -base64 24
+```
+
+Then fill in these lines in `.env`, with your own address and the password after the second one:
 
 ```
 RELAYMAIL_PUBLIC_URL=https://mail.example.com
-RELAYMAIL_WEB_DIR=../web/dist
 RELAYMAIL_ACCESS_PASSWORD=
 ```
 
-The access password needs at least 12 characters. The browser asks for it, and the user name can be anything. RelayMail is made for one person: whoever knows the password sees every account.
+The browser asks for the password, and the user name can be anything. Nothing stops strangers from guessing, so don't use one that you made up yourself. RelayMail is made for one person: whoever knows the password sees every account.
 
 Register `https://mail.example.com/api/oauth/gmail/callback` and `https://mail.example.com/api/oauth/microsoft/callback` as redirect addresses instead of the ones above.
 
