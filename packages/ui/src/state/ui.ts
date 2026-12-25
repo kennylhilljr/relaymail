@@ -37,6 +37,8 @@ export interface UiState {
   indexing: boolean;
   picker: PickerPage | null;
   dialog: 'settings' | 'shortcuts' | null;
+  /** Only in a narrow window: the whole sidebar is open, on top of the mail. */
+  sidebarOver: boolean;
   settingsPage: SettingsPage;
   /** Why the last sign-in failed, until the user tries again. */
   signInProblem: string | null;
@@ -77,6 +79,7 @@ export const useUi = create<UiState>()(() => ({
   indexing: true,
   picker: null,
   dialog: null,
+  sidebarOver: false,
   settingsPage: 'appearance',
   signInProblem: null,
   composers: [],

@@ -7,7 +7,7 @@ const ran = vi.fn<(id: string) => void>();
 beforeEach(() => {
   ran.mockClear();
   document.body.innerHTML = '';
-  useUi.setState({ activeId: 'some-thread' });
+  useUi.setState({ activeId: 'some-thread', selectedIds: new Set() });
   const onKeyDown = createShortcutHandler(({ id }) => ran(id));
   window.addEventListener('keydown', onKeyDown);
   return () => window.removeEventListener('keydown', onKeyDown);
@@ -79,6 +79,14 @@ describe('while typing', () => {
     press('Escape', {}, target);
     expect(ran).toHaveBeenCalledExactlyOnceWith('close-composer');
   });
+});
+
+it('answers nothing while several conversations are selected, because nobody would see the answer', () => {
+  useUi.setState({ selectedIds: new Set(['some-thread', 'other-thread']) });
+  for (const key of ['r', 'a', 'f']) press(key);
+  expect(ran).not.toHaveBeenCalled();
+  press('e');
+  expect(ran).toHaveBeenCalledExactlyOnceWith('archive');
 });
 
 it('understands sequences', () => {

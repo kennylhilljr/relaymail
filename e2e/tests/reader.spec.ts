@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, type App } from './app';
+import { expect, test, watchShifts, type App } from './app';
 import { google } from './server';
 
 async function openNewsletter(app: App) {
@@ -176,6 +176,15 @@ test('the message is shown at its full height', async ({ app }) => {
       return page ? page.scrollHeight - element.clientHeight : Infinity;
     });
   await expect.poll(missing).toBeLessThanOrEqual(0);
+});
+
+test('mail with a design of its own opens without moving anything', async ({ app, page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium reports what moves.');
+  const shifts = await watchShifts(page);
+  await app.open();
+  await openNewsletter(app);
+  await expect(app.reader.getByRole('button', { name: 'Forward' })).toBeAttached();
+  expect(await shifts()).toEqual([]);
 });
 
 test('a long message starts at its subject, also the second time', async ({ app }) => {

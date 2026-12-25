@@ -30,7 +30,7 @@ import { Select } from '../components/ui/input';
 import { cn } from '../lib/cn';
 import { formatSize } from '../lib/format';
 import { fileIcon } from '../reader/attachments';
-import { HtmlPreview } from '../reader/html-body';
+import { HtmlPreview, useInlineImages } from '../reader/html-body';
 import { useUi, type OpenComposer } from '../state/ui';
 import { FormatBar } from './format-bar';
 import { insertImages, useMailEditor } from './mail-editor';
@@ -163,7 +163,9 @@ function TemplateMenu({ editor, draft, signature }: { editor: Editor; draft: Dra
 }
 
 function QuotedText({ draft, change }: { draft: Draft; change: (patch: Partial<Draft>) => void }) {
+  const { engine } = useRuntime();
   const [isShown, setIsShown] = useState(false);
+  const images = useInlineImages(draft, async ({ id }) => (await engine.store.blobs.get(id))?.base64 ?? '');
   if (draft.quote === null) return null;
   return (
     <div className="mt-3">
@@ -177,9 +179,9 @@ function QuotedText({ draft, change }: { draft: Draft; change: (patch: Partial<D
         <Ellipsis aria-hidden />
         {isShown ? 'Hide quoted text' : 'Quoted text'}
       </Button>
-      {isShown && (
+      {isShown && images && (
         <div className="mt-2">
-          <HtmlPreview id={`quote-${draft.id}`} title="Quoted text" html={draft.quote} />
+          <HtmlPreview id={`quote-${draft.id}`} title="Quoted text" html={draft.quote} images={images} />
           <Button size="sm" variant="outline" className="mt-2" onClick={() => change({ quote: null })}>
             Leave it out
           </Button>

@@ -9,10 +9,16 @@ const LOCK = 'relaymail-background';
 
 type TabMessage = ChangeKind[] | 'restart';
 
-/** Loads the app again in every open tab. */
+/** Loads the app again. The mail on this page is gone already, so nothing asks whether to stay. */
+function restart(): void {
+  window.onbeforeunload = null;
+  location.reload();
+}
+
+/** Does the same in every open tab. */
 export function restartEverywhere(): void {
   new BroadcastChannel(CHANNEL).postMessage('restart' satisfies TabMessage);
-  location.reload();
+  restart();
 }
 
 /** Tells other tabs what changed here, and reads again what they changed. */
@@ -24,7 +30,7 @@ function shareWithOtherTabs(engine: MailEngine, reloadSettings: () => void): voi
     if (!reloaded && changed.length > 0) tabs.postMessage(changed satisfies TabMessage);
   });
   tabs.onmessage = ({ data }: MessageEvent<TabMessage>) => {
-    if (data === 'restart') return location.reload();
+    if (data === 'restart') return restart();
     if (data.every((kind) => kind === 'settings')) return reloadSettings();
     clearTimeout(timer);
     timer = setTimeout(() => void engine.reload(), 250);

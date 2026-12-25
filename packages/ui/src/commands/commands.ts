@@ -46,6 +46,7 @@ import {
 import { focusedComposerId } from '../app/compose-actions';
 import type { Runtime } from '../app/runtime';
 import { CATEGORY_NAMES } from '../lib/format';
+import { toggleSidebar } from '../state/layout';
 import { updateSettings, useSettings } from '../state/settings';
 import { INBOX, useUi, type AppView, type UiState } from '../state/ui';
 
@@ -79,6 +80,8 @@ export const CATEGORY_ICONS: Record<Category, LucideIcon> = {
 
 const hasTarget = (ui: UiState) => ui.selectedIds.size > 0 || ui.activeId !== null;
 const hasActive = (ui: UiState) => ui.activeId !== null;
+/** While several are selected, no conversation is on screen, and an answer would open out of sight. */
+const canAnswer = (ui: UiState) => ui.activeId !== null && ui.selectedIds.size < 2;
 const goTo = (view: AppView) => (runtime: Runtime) => runtime.actions.go(view);
 
 export function focusSearch(): void {
@@ -287,7 +290,7 @@ export const COMMANDS: readonly Command[] = [
     group: 'Write',
     icon: Reply,
     keys: ['r'],
-    when: hasActive,
+    when: canAnswer,
     run: ({ actions }) => actions.reply('reply'),
   },
   {
@@ -296,7 +299,7 @@ export const COMMANDS: readonly Command[] = [
     group: 'Write',
     icon: ReplyAll,
     keys: ['a'],
-    when: hasActive,
+    when: canAnswer,
     run: ({ actions }) => actions.reply('reply-all'),
   },
   {
@@ -305,7 +308,7 @@ export const COMMANDS: readonly Command[] = [
     group: 'Write',
     icon: Forward,
     keys: ['f'],
-    when: hasActive,
+    when: canAnswer,
     run: ({ actions }) => actions.forward(),
   },
   {
@@ -458,7 +461,7 @@ export const COMMANDS: readonly Command[] = [
     group: 'View',
     icon: PanelLeft,
     keys: ['['],
-    run: () => updateSettings({ sidebarOpen: !useSettings.getState().sidebarOpen }),
+    run: toggleSidebar,
   },
   {
     id: 'plan',

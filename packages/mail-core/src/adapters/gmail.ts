@@ -315,12 +315,15 @@ export function createGmailAdapter(
   async function readHistory(start: string) {
     const threads = new Map<string, boolean>();
     const removed = new Set<string>();
-    /** What is known about each message's labels, which is only the ones that changed. */
+    /** The labels that changed, by message. */
     const labels = new Map<string, Map<string, boolean>>();
-    const note = (id: string, labelIds: readonly string[], on: boolean) => {
-      const known = labels.get(id) ?? new Map<string, boolean>();
+    /** All labels of these messages. Gmail usually sends them along, but doesn't promise to. */
+    const complete = new Map<string, readonly string[]>();
+    const note = (message: z.infer<typeof ReferenceSchema>, labelIds: readonly string[], on: boolean) => {
+      const known = labels.get(message.id) ?? new Map<string, boolean>();
       for (const label of labelIds) known.set(label, on);
-      labels.set(id, known);
+      labels.set(message.id, known);
+      complete.set(message.id, message.labelIds);
     };
     let history: string;
     let pageToken: string | undefined;
@@ -337,11 +340,11 @@ export function createGmailAdapter(
         }
         for (const { message } of record.messagesDeleted) removed.add(message.id);
         for (const { message, labelIds } of record.labelsAdded) {
-          note(message.id, labelIds, true);
+          note(message, labelIds, true);
           // It may be older than anything stored here, so it has to be loaded.
           if (labelIds.includes('INBOX')) threads.set(message.threadId, true);
         }
-        for (const { message, labelIds } of record.labelsRemoved) note(message.id, labelIds, false);
+        for (const { message, labelIds } of record.labelsRemoved) note(message, labelIds, false);
       }
       history = batch.historyId;
       pageToken = batch.nextPageToken;
@@ -356,7 +359,12 @@ export function createGmailAdapter(
         else if (isUserLabel(label)) collector.add({ type: 'label', labelId: localId(label), on }, messageId);
       }
       if (PLACES.some(([label]) => state.has(label))) {
-        const present = new Set([...state].filter(([, on]) => on).map(([label]) => label));
+        // Its other labels say whether the user wrote it, and then it goes back to Sent and not to the Archive.
+        const present = new Set(complete.get(id));
+        for (const [label, on] of state) {
+          if (on) present.add(label);
+          else present.delete(label);
+        }
         collector.add({ type: 'move', folderId: localId(folderFor(present)) }, messageId);
       }
     }

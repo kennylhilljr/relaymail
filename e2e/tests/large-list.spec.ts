@@ -1,21 +1,7 @@
-import { App, expect, test } from './app';
-
-interface LayoutShift extends PerformanceEntry {
-  value: number;
-  sources: { node: Node | null }[];
-}
+import { App, expect, test, watchShifts } from './app';
 
 test('10,000 conversations scroll without moving anything else', async ({ page }) => {
-  await page.addInitScript(() => {
-    const shifts: string[] = [];
-    Object.assign(window, { shifts });
-    new PerformanceObserver((entries) => {
-      for (const entry of entries.getEntries() as LayoutShift[]) {
-        const moved = entry.sources.map(({ node }) => node?.textContent?.slice(0, 60) ?? 'something gone');
-        if (entry.value > 0) shifts.push(`After ${Math.round(entry.startTime)} ms: ${moved.join(' | ')}`);
-      }
-    }).observe({ type: 'layout-shift', buffered: true });
-  });
+  const shifts = await watchShifts(page);
   const app = new App(page);
   await app.open();
   await app.press('g', 'a');
@@ -32,5 +18,5 @@ test('10,000 conversations scroll without moving anything else', async ({ page }
   }
   await app.press('j', 'j', 'j');
   await expect(app.subject).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as { shifts: string[] }).shifts)).toEqual([]);
+  expect(await shifts()).toEqual([]);
 });

@@ -112,3 +112,35 @@ test('Focused and Other can be switched off', async ({ app, page }) => {
   await expect(tabs).toHaveCount(0);
   await expect(app.list).toHaveAttribute('aria-rowcount', String(focused + other));
 });
+
+test('a narrow window shows the whole sidebar over the mail', async ({ app, page }) => {
+  const folder = page
+    .getByRole('navigation', { name: 'Mailboxes' })
+    .getByRole('button', { name: 'Carrier API' });
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(folder).toHaveCount(0);
+  const before = await boxOf(app.list);
+  await page.getByRole('button', { name: 'Show sidebar' }).click();
+  await expect(folder).toBeVisible();
+  expect(await boxOf(app.list)).toEqual(before);
+  await folder.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Carrier API' })).toBeVisible();
+  await expect(folder).toHaveCount(0);
+
+  await app.press('[');
+  await expect(folder).toBeVisible();
+  await app.press('Escape');
+  await expect(folder).toHaveCount(0);
+  // What was chosen for wide windows still holds.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(folder).toBeVisible();
+});
+
+test('one press of Escape ends a search, also after a result was opened', async ({ app, page }) => {
+  await page.getByLabel('Search mail').fill('budget');
+  await expect(page.getByRole('heading', { level: 1, name: 'Search results' })).toBeVisible();
+  await app.rows.first().click();
+  await expect(app.subject).toBeVisible();
+  await app.press('Escape');
+  await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible();
+});

@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
 import { cn } from '../lib/cn';
-import { useMediaQuery } from '../lib/use-media-query';
 import { ListPane } from '../list/list-pane';
 import { PlanPanel } from '../plan/plan-panel';
 import { Reader } from '../reader/reader';
 import { Sidebar } from '../sidebar/sidebar';
+import { useIsNarrow } from '../state/layout';
 import { updateSettings, useSettings } from '../state/settings';
 import { useUi } from '../state/ui';
 import { TopBar } from './top-bar';
@@ -36,11 +36,12 @@ export function Workspace() {
   const sidebarOpen = useSettings((settings) => settings.sidebarOpen);
   const planOpen = useSettings((settings) => settings.planOpen);
   const isReading = useUi((ui) => ui.reading);
-  // Two panes and a sidebar don't fit side by side below this.
-  const isNarrow = useMediaQuery('(width < 900px)');
+  const sidebarOver = useUi((ui) => ui.sidebarOver);
+  const isNarrow = useIsNarrow();
   useEffect(() => {
     // The calendar would cover the mail, so it stays closed until the user asks for it again.
     if (isNarrow) updateSettings({ planOpen: false });
+    else useUi.setState({ sidebarOver: false });
   }, [isNarrow]);
 
   let panes;
@@ -51,8 +52,8 @@ export function Workspace() {
     panes = <SplitPanes key={orientation} orientation={orientation} />;
   }
   return (
-    <div className="flex h-dvh">
-      <Sidebar iconOnly={!sidebarOpen || isNarrow} />
+    <div className="relative flex h-dvh">
+      <Sidebar iconOnly={isNarrow ? !sidebarOver : !sidebarOpen} isOver={isNarrow && sidebarOver} />
       <div className="flex min-w-0 flex-1 flex-col bg-background">
         <TopBar />
         <div className="relative flex min-h-0 flex-1">

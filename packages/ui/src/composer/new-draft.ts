@@ -73,7 +73,8 @@ function answerTo({ from, replyTo }: Message): Address[] {
   return replyTo.map((address) => (keyOf(address) === keyOf(from) ? from : withoutName(address)));
 }
 
-const contentOf = ({ html, text }: Message) => (html === null ? textToHtml(text) : quotableHtml(html));
+const contentOf = ({ html, text }: Message, copies?: ReadonlyMap<string, string>) =>
+  html === null ? textToHtml(text) : quotableHtml(html, copies);
 const asLines = (lines: readonly string[]) => `<p>${lines.map(escapeHtml).join('<br>')}</p>`;
 
 export function replyDraft(kind: 'reply' | 'reply-all', message: Message, account: Account): Draft {
@@ -99,8 +100,8 @@ export function replyDraft(kind: 'reply' | 'reply-all', message: Message, accoun
   });
 }
 
-/** A forward starts a new conversation. `attachments` are copies that belong to the draft. */
-export function forwardDraft(message: Message, account: Account, attachments: Attachment[]): Draft {
+/** A forward starts a new conversation. `copies` are the message's files, stored once more for the draft. */
+export function forwardDraft(message: Message, account: Account, copies: readonly Attachment[]): Draft {
   const header = asLines([
     '---------- Forwarded message ----------',
     `From: ${formatAddress(message.from)}`,
@@ -108,9 +109,17 @@ export function forwardDraft(message: Message, account: Account, attachments: At
     `Subject: ${message.subject}`,
     `To: ${message.to.map(formatAddress).join(', ')}`,
   ]);
+  // In a draft, a picture's content id is the id of its file.
+  const ids = new Map(copies.flatMap(({ id, contentId }) => (contentId === null ? [] : [[contentId, id]])));
+  const content = contentOf(message, ids);
+  // One that the text doesn't show goes along as a file, or it would get lost.
+  const attachments = copies.map((file) => ({
+    ...file,
+    contentId: content.includes(`cid:${file.id}`) ? file.id : null,
+  }));
   return blankDraft(account, {
     subject: `Fwd: ${baseSubject(message.subject)}`,
-    quote: `<div class="relaymail_quote">${header}${contentOf(message)}</div>`,
+    quote: `<div class="relaymail_quote">${header}${content}</div>`,
     attachments,
   });
 }

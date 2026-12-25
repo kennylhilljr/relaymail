@@ -1,4 +1,4 @@
-import { displayName, isForward, type Message } from '@relaymail/mail-core';
+import { displayName, isForward, type Attachment, type Message } from '@relaymail/mail-core';
 import { useQuery } from '@tanstack/react-query';
 import { ImageOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -12,25 +12,26 @@ import { MailFrame } from './mail-frame';
 
 const NO_IMAGES: ReadonlyMap<string, string> = new Map();
 
-/** Pictures that came with the message, by content id. Undefined while they load. */
-function useInlineImages(message: Message): ReadonlyMap<string, string> | undefined {
-  const { engine } = useRuntime();
-  const files = message.attachments.filter((file) => file.contentId !== null && isImage(file.mimeType));
+/** The pictures in the text of a message or a draft, by content id. Undefined while they load. */
+export function useInlineImages(
+  { id, attachments }: { id: string; attachments: readonly Attachment[] },
+  load: (file: Attachment) => Promise<string>,
+): ReadonlyMap<string, string> | undefined {
+  const files = attachments.filter((file) => file.contentId !== null && isImage(file.mimeType));
   const { data, isError } = useQuery({
-    queryKey: ['inline-images', message.id],
+    queryKey: ['inline-images', id],
     enabled: files.length > 0,
     queryFn: async () => {
-      const load = async (file: (typeof files)[number]) => {
-        const base64 = await engine.attachment(message, file);
-        return [file.contentId ?? '', `data:${file.mimeType};base64,${base64}`] as const;
-      };
-      return new Map(await Promise.all(files.map(load)));
+      const read = async (file: Attachment) =>
+        [file.contentId ?? '', `data:${file.mimeType};base64,${await load(file)}`] as const;
+      return new Map(await Promise.all(files.map(read)));
     },
   });
   return files.length === 0 || isError ? NO_IMAGES : data;
 }
 
 export function HtmlBody({ message, html }: { message: Message; html: string }) {
+  const { engine } = useRuntime();
   const isDark = useIsDark();
   const sender = message.from.email.toLowerCase();
   // Anyone can write a trusted address into the From line. The provider moves most of those messages to Spam.
@@ -40,7 +41,7 @@ export function HtmlBody({ message, html }: { message: Message; html: string }) 
   );
   const [isAllowed, setIsAllowed] = useState(false);
   const showRemote = isAllowed || (isTrusted && !isSpam);
-  const inlineImages = useInlineImages(message);
+  const inlineImages = useInlineImages(message, (file) => engine.attachment(message, file));
   const mail = useMemo(
     () =>
       inlineImages &&
@@ -88,12 +89,19 @@ export function HtmlBody({ message, html }: { message: Message; html: string }) 
   );
 }
 
+interface HtmlPreviewProps {
+  id: string;
+  title: string;
+  html: string;
+  images: ReadonlyMap<string, string>;
+}
+
 /** HTML without a message around it, such as the text under a reply. Nothing is loaded for it. */
-export function HtmlPreview({ id, title, html }: { id: string; title: string; html: string }) {
+export function HtmlPreview({ id, title, html, images }: HtmlPreviewProps) {
   const isDark = useIsDark();
   const source = useMemo(() => {
-    const mail = cleanMailHtml(html, { showRemote: false, inlineImages: NO_IMAGES });
+    const mail = cleanMailHtml(html, { showRemote: false, inlineImages: images });
     return frameDocument({ ...mail, plain: true }, { dark: isDark, showRemote: false });
-  }, [html, isDark]);
+  }, [html, images, isDark]);
   return <MailFrame key={source} id={id} title={title} source={source} />;
 }

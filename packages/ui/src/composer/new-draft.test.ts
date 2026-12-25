@@ -1,6 +1,6 @@
 import type { Account, Message } from '@relaymail/mail-core';
 import { expect, it } from 'vitest';
-import { mailtoDraft, replyDraft } from './new-draft';
+import { forwardDraft, mailtoDraft, replyDraft } from './new-draft';
 
 const account: Account = {
   id: 'work',
@@ -78,6 +78,19 @@ it('answers spam outside of the conversation it claims to belong to', () => {
   });
   const real = { ...spam, threadId: 't1' };
   expect(replyDraft('reply', real, account)).toMatchObject({ threadId: 't1', references: [first, claim] });
+});
+
+it('takes the pictures in the text along when a message is forwarded', () => {
+  const html = '<p>Hi <img src="cid:logo&amp;co@mail" alt="Logo"><img src="cid:gone@mail"></p>';
+  const file = (id: string, contentId: string | null) => {
+    return { id, name: `${id}.png`, mimeType: 'image/png', size: 9, contentId };
+  };
+  // The last one is in no img element, for example because it was a background.
+  const copies = [file('a', 'logo&co@mail'), file('b', null), file('c', 'background@mail')];
+  const draft = forwardDraft({ ...message, html }, account, copies);
+  expect(draft.quote).toContain('<p>Hi <img src="cid:a" alt="Logo"></p>');
+  expect(draft.attachments.map(({ contentId }) => contentId)).toEqual(['a', null, null]);
+  expect(replyDraft('reply', { ...message, html }, account).quote).not.toContain('<img');
 });
 
 it('survives a percent sign that encodes nothing', () => {

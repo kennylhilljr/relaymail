@@ -24,9 +24,10 @@ function newEvent(startsAt: number, fields: Partial<CalendarEvent> = {}): Calend
 
 /** The next full hour today, or nine in the morning on another day. */
 function usefulStart(day: number | null): number {
-  const now = Date.now();
-  if (day === null || day === startOfDay(now)) return new Date(now).setMinutes(60, 0, 0);
-  return new Date(day).setHours(9, 0, 0, 0);
+  const now = new Date();
+  if (day !== null && day !== startOfDay(now.getTime())) return new Date(day).setHours(9, 0, 0, 0);
+  // After eleven at night, the next full hour would be tomorrow.
+  return now.setHours(Math.min(now.getHours() + 1, 23), 0, 0, 0);
 }
 
 export type PlanActions = ReturnType<typeof createPlanActions>;

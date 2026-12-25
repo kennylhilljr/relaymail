@@ -205,6 +205,11 @@ export function createComposeActions({ engine, platform }: Services) {
   window.addEventListener('pagehide', () => {
     for (const id of [...saveTimers.keys()]) void saveDraft(id);
   });
+  // Nothing leaves once the app is closed, so the browser asks first. There is only this one handler, because starting
+  // over has to take it away.
+  window.onbeforeunload = (event) => {
+    if (leaving.size > 0) event.preventDefault();
+  };
 
   /** Without `sendAt` it goes out after the undo window. */
   async function send(id: string, sendAt?: number): Promise<void> {
@@ -283,6 +288,7 @@ export function createComposeActions({ engine, platform }: Services) {
   }
 
   function compose(): void {
+    useUi.setState({ sidebarOver: false });
     const account = currentAccount();
     if (account) openDraft(blankDraft(account), 'window');
     // Nobody can write without an account, so the next step is to add one.
@@ -314,13 +320,11 @@ export function createComposeActions({ engine, platform }: Services) {
       const toastId = `forward-${message.id}`;
       const patience = setTimeout(() => toast.loading('Loading the attached files…', { id: toastId }), 400);
       try {
-        const copies = message.attachments
-          .filter((file) => file.contentId === null)
-          .map(async (file) => {
-            const copy = { ...file, id: newId() };
-            await engine.save('blobs', [{ id: copy.id, base64: await engine.attachment(message, file) }]);
-            return copy;
-          });
+        const copies = message.attachments.map(async (file) => {
+          const copy = { ...file, id: newId() };
+          await engine.save('blobs', [{ id: copy.id, base64: await engine.attachment(message, file) }]);
+          return copy;
+        });
         openDraft(forwardDraft(message, account, await Promise.all(copies)), 'window');
         toast.dismiss(toastId);
       } catch (error) {

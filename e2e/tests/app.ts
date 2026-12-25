@@ -55,6 +55,26 @@ export class App {
   }
 }
 
+interface LayoutShift extends PerformanceEntry {
+  value: number;
+  sources: { node: Node | null }[];
+}
+
+/** From the next page load on, notes what moves without having been asked to. Only Chromium reports that. */
+export async function watchShifts(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const shifts: string[] = [];
+    Object.assign(window, { shifts });
+    new PerformanceObserver((entries) => {
+      for (const entry of entries.getEntries() as LayoutShift[]) {
+        const moved = entry.sources.map(({ node }) => node?.textContent?.slice(0, 60) ?? 'something gone');
+        if (entry.value > 0) shifts.push(`After ${Math.round(entry.startTime)} ms: ${moved.join(' | ')}`);
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { shifts: string[] }).shifts);
+}
+
 /** Playwright looks into mail frames with scripts of its own, and the sandbox reports that it stopped them. */
 const OWN_NOISE = /^Blocked script execution in 'about:srcdoc'/;
 

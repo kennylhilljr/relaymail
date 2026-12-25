@@ -15,12 +15,15 @@ import {
 import { Composer } from '../composer/composer';
 import { CATEGORY_NAMES, formatUpcoming, plural } from '../lib/format';
 import { useNow } from '../lib/use-now';
+import { useFrameHeights } from '../state/frame-heights';
 import { useUi } from '../state/ui';
 import { MessageCard } from './message-card';
 import { ThreadToolbar } from './thread-toolbar';
 
 /** Skimming through the list with J and K should not mark everything as read. */
 const READ_AFTER = 700;
+/** Pictures can take a while to come from the mail server. The text doesn't wait for them longer than this. */
+const SHOW_AFTER = 500;
 
 function CategoryMenu({ thread }: { thread: Thread }) {
   const { actions } = useRuntime();
@@ -110,6 +113,7 @@ export function Conversation({ thread, showBack }: ConversationProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [showsHidden, setShowsHidden] = useState(false);
+  const [isShown, setIsShown] = useState(false);
 
   // Decided when a message first shows up, so marking it as read doesn't fold it.
   const added = messages?.filter(({ id }) => !open.has(id)) ?? [];
@@ -124,14 +128,30 @@ export function Conversation({ thread, showBack }: ConversationProps) {
   const folderOf = ({ folderId }: Message) => folders.get(folderId)?.name ?? 'Trash';
   const listed = showsHidden && messages ? byDate([...messages, ...hidden]) : messages;
 
-  const isLoaded = messages !== undefined;
-  useLayoutEffect(() => {
-    // Skips the messages that are folded. Without any, the subject is the place to start.
-    const first = scroller.current?.querySelector<HTMLElement>('article[data-open]');
-    if (scroller.current && first?.previousElementSibling?.matches('article')) {
-      scroller.current.scrollTop = first.offsetTop;
-    }
+  const isLoaded = messages !== undefined && added.length === 0;
+  // Mail with a design of its own gets its height a moment after it was added, and that moves everything below it.
+  // So the messages show up when all heights are known.
+  const isMeasured = useFrameHeights(
+    (heights) =>
+      messages?.every(({ id, html }) => html === null || !open.get(id) || heights[id] !== undefined) ?? false,
+  );
+  if (isLoaded && isMeasured && !isShown) setIsShown(true);
+  useEffect(() => {
+    if (!isLoaded) return;
+    const timer = setTimeout(() => setIsShown(true), SHOW_AFTER);
+    return () => clearTimeout(timer);
   }, [isLoaded]);
+
+  useLayoutEffect(() => {
+    const body = scroller.current;
+    if (!body || !isShown) return;
+    // An answer can be started from the list, and then it has to be on screen.
+    const composer = body.querySelector('[data-composer]');
+    if (composer) return composer.scrollIntoView({ block: 'nearest' });
+    // Skips the messages that are folded. Without any, the subject is the place to start.
+    const first = body.querySelector<HTMLElement>('article[data-open]');
+    if (first?.previousElementSibling?.matches('article')) body.scrollTop = first.offsetTop;
+  }, [isShown]);
 
   const markRead = useEffectEvent(() => {
     if (thread.unreadCount > 0) void actions.perform([thread.id], { type: 'read', read: true });
@@ -193,24 +213,27 @@ export function Conversation({ thread, showBack }: ConversationProps) {
             </Button>
           </div>
         )}
-        {listed?.map((message) => {
-          const isHidden = hidden.includes(message);
-          const isOpen = open.get(message.id) ?? isHidden;
-          return (
-            <MessageCard
-              key={message.id}
-              message={message}
-              hiddenIn={isHidden ? folderOf(message) : null}
-              isOpen={isOpen}
-              onToggle={() => setOpen(new Map(open).set(message.id, !isOpen))}
-            />
-          );
-        })}
-        {isLoaded && (
-          <div className="border-t px-5 py-4">
-            <Answer threadId={thread.id} />
-          </div>
-        )}
+        {/* Not "invisible", because an answer that is opened with the conversation takes the focus. */}
+        <div className={isShown ? undefined : 'opacity-0'}>
+          {listed?.map((message) => {
+            const isHidden = hidden.includes(message);
+            const isOpen = open.get(message.id) ?? isHidden;
+            return (
+              <MessageCard
+                key={message.id}
+                message={message}
+                hiddenIn={isHidden ? folderOf(message) : null}
+                isOpen={isOpen}
+                onToggle={() => setOpen(new Map(open).set(message.id, !isOpen))}
+              />
+            );
+          })}
+          {isLoaded && (
+            <div className="border-t px-5 py-4">
+              <Answer threadId={thread.id} />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useRuntime } from '../app/runtime-context';
 import { cn } from '../lib/cn';
+import { useFrameHeights } from '../state/frame-heights';
 
 /** No scripts. "Same origin" only lets this page measure the frame and hear clicks and key presses in it. */
 const SANDBOX = 'allow-same-origin allow-popups allow-popups-to-escape-sandbox';
 const MAX_HEIGHT = 30_000;
-/** Measured before, so a message that is opened again takes its space right away. */
-const heights = new Map<string, number>();
 
 interface MailFrameProps {
   /** Remembers the height under this name. */
@@ -21,7 +20,7 @@ interface MailFrameProps {
 export function MailFrame({ id, title, source, className }: MailFrameProps) {
   const { actions, onKeyDown } = useRuntime();
   const frame = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(() => heights.get(id) ?? 160);
+  const height = useFrameHeights((heights) => heights[id]) ?? 160;
 
   useEffect(() => {
     let request = 0;
@@ -37,9 +36,8 @@ export function MailFrame({ id, title, source, className }: MailFrameProps) {
       const root = page.documentElement;
       observer = new ResizeObserver(() => {
         const scrollbar = (page.defaultView?.innerHeight ?? 0) - root.clientHeight;
-        const next = Math.min(Math.ceil(root.getBoundingClientRect().height) + scrollbar, MAX_HEIGHT);
-        heights.set(id, next);
-        setHeight(next);
+        const content = Math.ceil(root.getBoundingClientRect().height);
+        useFrameHeights.setState({ [id]: Math.min(content + scrollbar, MAX_HEIGHT) });
       });
       observer.observe(root);
       const { signal } = listeners;

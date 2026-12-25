@@ -336,6 +336,22 @@ it('reports what was done in another program', async () => {
   });
 });
 
+it('puts a message that comes back from the Trash where it was', async () => {
+  const gmail = fakeGmail();
+  gmail.deliver('mine', { labelIds: ['SENT'] });
+  gmail.deliver('theirs', { labelIds: ['CATEGORY_UPDATES'] });
+  const { cursor } = await syncAll(gmail.adapter);
+  for (const id of ['mine', 'theirs']) {
+    gmail.relabel(id, ['TRASH']);
+    gmail.relabel(id, [], ['TRASH']);
+  }
+  const { edits } = await gmail.adapter.sync(cursor);
+  expect(edits).toEqual([
+    { type: 'move', folderId: 'gmail-1/sent', messageIds: ['gmail-1/mine'] },
+    { type: 'move', folderId: 'gmail-1/archive', messageIds: ['gmail-1/theirs'] },
+  ]);
+});
+
 it('splits a flood of news into pages', async () => {
   const gmail = fakeGmail();
   const { cursor } = await syncAll(gmail.adapter);

@@ -12,6 +12,7 @@ import {
 } from '@relaymail/mail-core';
 import { toast } from 'sonner';
 import { formatUpcoming } from '../lib/format';
+import { readerCoversList } from '../state/layout';
 import { INBOX, useUi, type AppView } from '../state/ui';
 import { messagesQuery } from './queries';
 import type { Services } from './runtime';
@@ -111,6 +112,7 @@ export function createMailActions({ engine, search, queries }: Services) {
       anchorId: null,
       searchText: '',
       searchIds: [],
+      sidebarOver: false,
     });
   }
 
@@ -198,11 +200,12 @@ export function createMailActions({ engine, search, queries }: Services) {
       const next = index === -1 ? list[0] : list[index + by];
       if (next) activate(next.id);
     },
-    /** One step out: the selection first, then the open conversation, then the search. */
+    /** One step out: the sidebar over the mail first, then the selection, the open conversation and the search. */
     back() {
-      const { selectedIds, reading, view } = useUi.getState();
-      if (selectedIds.size > 0) useUi.setState({ selectedIds: new Set() });
-      else if (reading) useUi.setState({ reading: false });
+      const { sidebarOver, selectedIds, reading, view } = useUi.getState();
+      if (sidebarOver) useUi.setState({ sidebarOver: false });
+      else if (selectedIds.size > 0) useUi.setState({ selectedIds: new Set() });
+      else if (reading && readerCoversList()) useUi.setState({ reading: false });
       else if (view.kind === 'search') go(viewBeforeSearch);
     },
     selectTo(id: string) {

@@ -37,6 +37,16 @@ function message(accountId: string, id: string, folder: string, fields: object) 
   };
 }
 
+/** One red dot, as base64. */
+export const PIXEL =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+interface SentMessage {
+  subject: string;
+  html: string;
+  attachments: { name: string; contentId: string | null; base64: string }[];
+}
+
 interface Letter {
   folder: string;
   fields: object;
@@ -93,8 +103,8 @@ export class FakeServer {
   refusal: string | null = null;
   /** Sending a message takes until this is over. */
   delivery: Promise<void> | null = null;
-  /** The subjects of the messages it was asked to send. */
-  sent: string[] = [];
+  /** The messages it was asked to send. */
+  sent: SentMessage[] = [];
 
   async answer(route: Route): Promise<void> {
     const request = route.request();
@@ -126,11 +136,14 @@ export class FakeServer {
       );
     }
     if (operation === 'send') {
-      const { subject } = (request.postDataJSON() as { message: { subject: string } }).message;
-      this.sent.push(subject);
+      const { message: mail } = request.postDataJSON() as { message: SentMessage };
+      this.sent.push(mail);
       await this.delivery;
+      const { subject } = mail;
       return json({ message: message(accountId, `sent-${this.sent.length}`, 'sent', { subject }) });
     }
+    // Every file is this picture.
+    if (operation === 'attachment') return json({ base64: PIXEL });
     return json(firstPage(accountId, this.letters));
   }
 }

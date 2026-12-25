@@ -34,6 +34,7 @@ import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
 import { cn } from '../lib/cn';
 import { CATEGORY_NAMES } from '../lib/format';
+import { toggleSidebar } from '../state/layout';
 import { updateSettings, useSettings } from '../state/settings';
 import { INBOX, type AppView } from '../state/ui';
 import { branches } from './folder-tree';
@@ -200,7 +201,13 @@ function AccountSection({
   );
 }
 
-export function Sidebar({ iconOnly }: { iconOnly: boolean }) {
+interface SidebarProps {
+  iconOnly: boolean;
+  /** On top of the mail, not next to it. */
+  isOver: boolean;
+}
+
+export function Sidebar({ iconOnly, isOver }: SidebarProps) {
   const { actions, platform } = useRuntime();
   const accounts = useAccounts();
   const folders = useFolders();
@@ -229,80 +236,91 @@ export function Sidebar({ iconOnly }: { iconOnly: boolean }) {
   );
   // The window buttons of the Mac app sit on top of the sidebar.
   const isMac = platform.kind === 'macos';
+  const iconWidth = isMac ? 'w-19' : 'w-14';
 
   return (
-    <div
-      className={cn(
-        'flex h-full shrink-0 flex-col border-r bg-sidebar',
-        iconOnly ? (isMac ? 'w-19' : 'w-14') : 'w-58',
+    <>
+      {isOver && (
+        <>
+          {/* Leaves the mail where it was next to the icons. */}
+          <div className={cn('shrink-0', iconWidth)} />
+          <div aria-hidden className="absolute inset-0 z-35 bg-black/20" onClick={toggleSidebar} />
+        </>
       )}
-    >
       <div
-        data-tauri-drag-region
-        className={cn('flex h-12 shrink-0 items-center px-2.5', isMac ? 'justify-end' : 'justify-between')}
+        className={cn(
+          'flex h-full shrink-0 flex-col border-r',
+          iconOnly ? iconWidth : 'w-58',
+          isOver ? 'absolute top-0 left-0 z-35 bg-popover shadow-2xl' : 'bg-sidebar',
+        )}
       >
-        {!iconOnly && !isMac && (
-          <span className="pl-1.5 text-sm font-semibold tracking-tight">RelayMail</span>
-        )}
-        {!(iconOnly && isMac) && (
-          <IconButton
-            label={iconOnly ? 'Show sidebar' : 'Hide sidebar'}
-            keys={keysOf('sidebar')}
-            side="right"
-            onClick={() => updateSettings({ sidebarOpen: iconOnly })}
-          >
-            <PanelLeft />
-          </IconButton>
-        )}
-      </div>
-      <div className="px-2.5 pb-2">
-        {iconOnly ? (
-          <IconButton
-            label="New message"
-            keys={keysOf('compose')}
-            side="right"
-            variant="default"
-            className="mx-auto flex size-9"
-            onClick={() => actions.compose()}
-          >
-            <SquarePen />
-          </IconButton>
-        ) : (
-          <Button className="w-full" onClick={() => actions.compose()}>
-            <SquarePen aria-hidden />
-            New message
-          </Button>
-        )}
-      </div>
-      <nav aria-label="Mailboxes" className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-1 pb-4">
-        {MAIN.map(item)}
-        {iconOnly ? (
-          <div className="mt-2 border-t pt-2">{SMART.map(item)}</div>
-        ) : (
-          <>
-            <Section id="smart" title="Smart categories">
-              {SMART.map(item)}
-            </Section>
-            {[...accounts.values()].map((account) => (
-              <AccountSection
-                key={account.id}
-                account={account}
-                folders={[...folders.values()].filter(({ accountId }) => accountId === account.id)}
-                labels={labels.filter(({ accountId }) => accountId === account.id)}
-                counts={counts}
-              />
-            ))}
-            <button
-              type="button"
-              onClick={actions.showAccounts}
-              className="mt-4 flex h-7.5 w-full items-center gap-2.5 rounded-md px-2 text-left text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+        <div
+          data-tauri-drag-region
+          className={cn('flex h-12 shrink-0 items-center px-2.5', isMac ? 'justify-end' : 'justify-between')}
+        >
+          {!iconOnly && !isMac && (
+            <span className="pl-1.5 text-sm font-semibold tracking-tight">RelayMail</span>
+          )}
+          {!(iconOnly && isMac) && (
+            <IconButton
+              label={iconOnly ? 'Show sidebar' : 'Hide sidebar'}
+              keys={keysOf('sidebar')}
+              side="right"
+              onClick={toggleSidebar}
             >
-              <Plus className="size-4 shrink-0" aria-hidden />
-              Add an account
-            </button>
-          </>
-        )}
-      </nav>
-    </div>
+              <PanelLeft />
+            </IconButton>
+          )}
+        </div>
+        <div className="px-2.5 pb-2">
+          {iconOnly ? (
+            <IconButton
+              label="New message"
+              keys={keysOf('compose')}
+              side="right"
+              variant="default"
+              className="mx-auto flex size-9"
+              onClick={() => actions.compose()}
+            >
+              <SquarePen />
+            </IconButton>
+          ) : (
+            <Button className="w-full" onClick={() => actions.compose()}>
+              <SquarePen aria-hidden />
+              New message
+            </Button>
+          )}
+        </div>
+        <nav aria-label="Mailboxes" className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-1 pb-4">
+          {MAIN.map(item)}
+          {iconOnly ? (
+            <div className="mt-2 border-t pt-2">{SMART.map(item)}</div>
+          ) : (
+            <>
+              <Section id="smart" title="Smart categories">
+                {SMART.map(item)}
+              </Section>
+              {[...accounts.values()].map((account) => (
+                <AccountSection
+                  key={account.id}
+                  account={account}
+                  folders={[...folders.values()].filter(({ accountId }) => accountId === account.id)}
+                  labels={labels.filter(({ accountId }) => accountId === account.id)}
+                  counts={counts}
+                />
+              ))}
+              <button
+                type="button"
+                onClick={actions.showAccounts}
+                className="mt-4 flex h-7.5 w-full items-center gap-2.5 rounded-md px-2 text-left text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+              >
+                <Plus className="size-4 shrink-0" aria-hidden />
+                Add an account
+              </button>
+            </>
+          )}
+        </nav>
+      </div>
+    </>
   );
 }

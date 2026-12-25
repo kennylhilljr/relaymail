@@ -99,6 +99,12 @@ function foldQuote(body: HTMLElement): void {
   details.append(summary, quote);
 }
 
+/** The content id of a picture that came with the message. */
+function contentIdOf(image: HTMLImageElement): string | null {
+  const src = image.getAttribute('src')?.trim() ?? '';
+  return /^cid:/i.test(src) ? decode(src.slice(4)) : null;
+}
+
 export function cleanMailHtml(
   source: string,
   options: { showRemote: boolean; inlineImages: ReadonlyMap<string, string>; isForward?: boolean },
@@ -112,15 +118,15 @@ export function cleanMailHtml(
   let trackers = 0;
 
   for (const image of root.querySelectorAll('img')) {
-    const src = image.getAttribute('src')?.trim() ?? '';
-    if (/^cid:/i.test(src)) {
-      const url = options.inlineImages.get(decode(src.slice(4)));
+    const contentId = contentIdOf(image);
+    if (contentId !== null) {
+      const url = options.inlineImages.get(contentId);
       if (url) image.setAttribute('src', url);
       else image.removeAttribute('src');
     } else if (isTracker(image)) {
       image.remove();
       trackers += 1;
-    } else if (!/^data:image\//i.test(src)) {
+    } else if (!/^data:image\//i.test(image.getAttribute('src')?.trim() ?? '')) {
       hasRemote = true;
       if (!options.showRemote) image.removeAttribute('src');
     }
@@ -156,11 +162,13 @@ export function cleanMailHtml(
   };
 }
 
+const NO_PICTURES: ReadonlyMap<string, string> = new Map();
+
 /**
- * The original as it goes out under a reply: without its styles, without pictures that only exist in it, and
- * without tracking pixels, which would report on the people who get the reply.
+ * The original as it goes out in a reply or a forward: without its styles, and without tracking pixels, which would
+ * report on the people who get it. Pictures that came with it stay only if `copies` has a new content id for them.
  */
-export function quotableHtml(source: string): string {
+export function quotableHtml(source: string, copies = NO_PICTURES): string {
   const root = DOMPurify.sanitize(isTangled(source) ? textOnly(source) : source, {
     ...PURIFY,
     WHOLE_DOCUMENT: false,
@@ -169,7 +177,10 @@ export function quotableHtml(source: string): string {
   });
   if (!root) return '';
   for (const image of root.querySelectorAll('img')) {
-    if (image.matches('[src^="cid:" i]') || isTracker(image)) image.remove();
+    const contentId = contentIdOf(image);
+    const copy = contentId === null ? undefined : copies.get(contentId);
+    if (copy !== undefined) image.setAttribute('src', `cid:${copy}`);
+    else if (contentId !== null || isTracker(image)) image.remove();
   }
   return root.innerHTML;
 }

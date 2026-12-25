@@ -128,7 +128,7 @@ export function createAccountActions({ engine, platform }: Services, { go }: Mai
       restartEverywhere();
     },
 
-    showAccounts: () => useUi.setState({ dialog: 'settings', settingsPage: 'accounts' }),
+    showAccounts: () => useUi.setState({ dialog: 'settings', settingsPage: 'accounts', sidebarOver: false }),
 
     /** Opens the provider's sign-in page. In a browser that leaves RelayMail, and `finishSignIn` runs afterwards. */
     async signIn(provider: SignInProvider, accountId?: string) {

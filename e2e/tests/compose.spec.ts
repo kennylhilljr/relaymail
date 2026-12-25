@@ -1,5 +1,5 @@
 import { App, expect, test } from './app';
-import { google } from './server';
+import { google, PIXEL } from './server';
 
 async function write(app: App, subject: string): Promise<void> {
   await app.press('c');
@@ -43,7 +43,9 @@ test('an undo that comes too late says so, and the message is followed to its en
   await write(app, 'Breakfast on Friday');
   await app.composer.getByLabel('From').selectOption({ label: 'Kim Rivera (kim@example.com)' });
   await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect.poll(() => server.sent, { timeout: 20_000 }).toEqual(['Breakfast on Friday']);
+  await expect
+    .poll(() => server.sent, { timeout: 20_000 })
+    .toMatchObject([{ subject: 'Breakfast on Friday' }]);
 
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('Too late, the message is being sent…')).toBeVisible();
@@ -77,6 +79,18 @@ test('a message without an answer may have gone out, and is not called sent', as
   await expect(second.page.getByText('this message may have gone out')).toBeVisible();
   await expect(waiting).toBeHidden({ timeout: 5000 });
   await expect(page.getByText('Message sent')).toHaveCount(0);
+});
+
+test('a reply that is started in the list opens in sight, however long the message is', async ({
+  app,
+  page,
+}) => {
+  await app.run('No reading pane');
+  await page.getByLabel('Search mail').fill('Why the Gulf is slow again');
+  await expect(app.thread('Why the Gulf is slow again')).toBeVisible();
+  await app.press('Enter', 'r');
+  await expect(app.composer.getByLabel('Message')).toBeFocused();
+  await expect(app.composer.getByLabel('Message')).toBeInViewport();
 });
 
 test('two quick clicks on Send are one message', async ({ app, page }) => {
@@ -155,14 +169,58 @@ test('files, pictures and templates end up in the message', async ({ app, page }
     .setInputFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('One. Two.') });
   await expect(app.composer.getByRole('list', { name: 'Attached files' })).toContainText('plan.txt');
 
-  const pixel =
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   await app.composer
     .getByLabel('Pictures to insert')
-    .setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') });
+    .setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(PIXEL, 'base64') });
   await expect(app.composer.getByLabel('Message').locator('img[src^="data:"]')).toHaveCount(1);
 
   await app.composer.getByRole('button', { name: 'Templates' }).click();
   await page.getByRole('menuitem', { name: 'Got it' }).click();
   await expect(app.composer.getByLabel('Message')).toContainText('I will get back to you');
+});
+
+test('a forwarded message keeps the pictures in its text', async ({ app, server }) => {
+  const html = '<p>This is how you find us:</p><img src="cid:map@mail" alt="Map">';
+  const map = { id: '2', name: 'map.png', mimeType: 'image/png', size: 70, contentId: 'map@mail' };
+  server.accounts = [google];
+  server.letters = [{ folder: 'inbox', fields: { subject: 'Our new office', html, attachments: [map] } }];
+  await app.open();
+  await app.thread('Our new office').click();
+  await app.press('f');
+  await app.composer.getByRole('button', { name: 'Quoted text' }).click();
+  const quote = app.composer.locator('iframe').contentFrame();
+  await expect(quote.getByAltText('Map')).toHaveAttribute('src', `data:image/png;base64,${PIXEL}`);
+
+  await app.composer.getByLabel('To', { exact: true }).fill('dana@harborline.example');
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => server.sent.length, { timeout: 20_000 }).toBe(1);
+  const [sent] = server.sent;
+  expect(sent?.attachments).toMatchObject([{ name: 'map.png', base64: PIXEL }]);
+  expect(sent?.html).toContain(`cid:${sent?.attachments[0]?.contentId}`);
+});
+
+test('the browser asks before it closes a tab whose message has not left yet', async ({ app, page }) => {
+  await write(app, 'Breakfast on Friday');
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  const question = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const dialog = await question;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+
+  await expect(page.getByText('Message sent')).toBeVisible({ timeout: 20_000 });
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => page.isClosed()).toBe(true);
+});
+
+test('starting over does not ask about a message that has not left yet', async ({ app, page }) => {
+  page.on('dialog', (dialog) => void dialog.dismiss());
+  await write(app, 'Breakfast on Friday');
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  const settings = await app.openSettings('Data');
+  await settings.getByRole('button', { name: 'Start over…' }).click();
+  await settings.getByRole('button', { name: 'Delete everything here' }).click();
+  await expect(settings).toHaveCount(0);
+  await expect(app.rows.first()).toBeVisible({ timeout: 30_000 });
 });
