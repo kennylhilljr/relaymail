@@ -12,7 +12,14 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "catalog:",
+    "@ai-sdk/google": "catalog:",
+    "@ai-sdk/openai": "catalog:",
+    "@ai-sdk/provider": "catalog:",
+    "@relaymail/mail-core": "workspace:*",
     "@relaymail/platform": "workspace:*",
+    "ai": "catalog:",
+    "ollama-ai-provider-v2": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

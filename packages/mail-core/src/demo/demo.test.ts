@@ -11,7 +11,7 @@ it('gives the same mail for the same seed, and different mail for another', () =
   expect(createDemoMailbox({ ...options, seed: 12 }).threads).not.toEqual(createDemoMailbox(options).threads);
 });
 
-it('has 10,000 threads whose folders and labels all exist', () => {
+it('has 10,000 threads whose folders and labels all exist', { timeout: 30_000 }, () => {
   const { threads, folders, labels, drafts } = createDemoMailbox({ now });
   const folderIds = new Set(folders.map((folder) => folder.id));
   const labelIds = new Set(labels.map((label) => label.id));

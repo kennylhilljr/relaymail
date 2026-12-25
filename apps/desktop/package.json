@@ -12,6 +12,7 @@
     "lint": "eslint . --max-warnings=0"
   },
   "dependencies": {
+    "@relaymail/mail-core": "workspace:*",
     "@relaymail/platform": "workspace:*",
     "@relaymail/ui": "workspace:*",
     "@tauri-apps/api": "catalog:",

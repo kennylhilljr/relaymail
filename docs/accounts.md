@@ -1,0 +1,107 @@
+# Connect your mail accounts
+
+RelayMail has a small server that signs in to your accounts. It keeps your passwords and tokens encrypted on your computer, and the app only gets the mail. `pnpm dev` starts it together with the web app.
+
+## Give the server a key
+
+The server encrypts what it saves with a master key. Make one once:
+
+```bash
+cp -n env.example .env
+openssl rand -base64 32
+```
+
+Open `.env`, put the line that OpenSSL printed after `RELAYMAIL_MASTER_KEY=`, and start `pnpm dev` again. Accounts with a password can now be added in Settings > Accounts. Gmail and Outlook need one more step each, described below.
+
+Keep the key. If it changes, the server refuses to start, because it can no longer read what it saved. The way out is to delete the folder `~/.relaymail` and to sign in to your accounts again. Your mail stays with your provider all along.
+
+Always open RelayMail at `http://localhost:5173`. With `127.0.0.1` in the address, signing in doesn't work, because the browser treats the two as different sites.
+
+The server uses port 7993. If another program already has that one, set `RELAYMAIL_API_PORT` in `.env` to a free port and use it in the redirect addresses below as well. The Mac app only knows 7993.
+
+## Gmail and Google Workspace
+
+Google lets an app read mail only after somebody has registered it, so you register your own copy. It costs nothing.
+
+1. Create a project at https://console.cloud.google.com/projectcreate.
+2. Turn on the Gmail API for it at https://console.cloud.google.com/apis/library/gmail.googleapis.com.
+3. Open https://console.cloud.google.com/auth/overview, click "Get started" and fill in a name and your address. Choose the audience "External", or "Internal" if you have Google Workspace and only want accounts of your organization.
+4. For "External", go to "Audience" and add your Gmail address under "Test users".
+5. Go to "Clients", click "Create client" and choose the type "Web application". Under "Authorized redirect URIs", add `http://localhost:7993/api/oauth/gmail/callback`.
+6. Google shows the client secret only this one time. Copy it and the client ID into `.env`, after `RELAYMAIL_GOOGLE_CLIENT_SECRET=` and `RELAYMAIL_GOOGLE_CLIENT_ID=`, and start `pnpm dev` again.
+
+While the app has the status "Testing", [Google ends every sign-in after seven days](https://support.google.com/cloud/answer/15549945). To stop that, click "Publish app" under "Audience". You don't have to send the app in for review as long as [fewer than 100 people use it](https://support.google.com/cloud/answer/13464323), but Google then shows a warning about an unverified app that you have to click past.
+
+Google also has a "Personal mode" for apps that only their owner uses, without the warning and the review. Its help pages don't say whether that works with the client type RelayMail needs, and it hasn't been tried.
+
+RelayMail asks for one permission, `gmail.modify`. With it, an app can read, change and send mail, but [not delete it for good](https://developers.google.com/workspace/gmail/api/auth/scopes).
+
+## Outlook.com and Microsoft 365
+
+Microsoft wants a registration too. For that you need [an Azure account with a subscription](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app), which can be a free one.
+
+1. Open https://entra.microsoft.com, go to Entra ID > App registrations and select "New registration".
+2. Choose "Any Entra ID Tenant + Personal Microsoft accounts" as supported account types, and register the app.
+3. Copy the "Application (client) ID" into `.env`, after `RELAYMAIL_MICROSOFT_CLIENT_ID=`.
+4. Under "Authentication", add a redirect URI for the platform "Web": `http://localhost:7993/api/oauth/microsoft/callback`.
+5. Under "Certificates & secrets", select "New client secret". Copy its "Value", which Microsoft shows only once, into `.env` after `RELAYMAIL_MICROSOFT_CLIENT_SECRET=`.
+6. Start `pnpm dev` again.
+
+The secret runs out after the time you chose, [two years at most](https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-credentials). Then make a new one and replace it in `.env`.
+
+If you allowed fewer kinds of accounts in step 2, set `RELAYMAIL_MICROSOFT_TENANT`: to `consumers` for personal accounts only, to `organizations` for work and school accounts only, or to the ID of your tenant. A work or school account may also need its administrator to approve the app.
+
+RelayMail asks Microsoft for `User.Read`, `Mail.ReadWrite`, `Mail.Send`, `MailboxSettings.Read` and `offline_access`. The last one lets it stay signed in.
+
+## Everyone else, through IMAP
+
+RelayMail knows the servers of the providers in this table. For any other address it makes a guess that you can correct in the form.
+
+| Provider    | Before you add the account                                                                                                   | Help pages                                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| iCloud Mail | Turn on two-factor authentication and make an app-specific password                                                          | [Servers](https://support.apple.com/en-us/102525), [password](https://support.apple.com/en-us/102654)                                  |
+| Yahoo Mail  | Make an app password                                                                                                         | [Servers](https://help.yahoo.com/kb/SLN4075.html), [password](https://help.yahoo.com/kb/SLN15241.html)                                 |
+| Fastmail    | Make an app password. The Basic plan has no IMAP                                                                             | [Servers](https://www.fastmail.com/help/articles/1500000278342), [password](https://www.fastmail.com/help/articles/360058752854)       |
+| Zoho Mail   | Switch on IMAP, which new accounts on the free plan don't have. With two-factor sign-in, make an app password                | [IMAP](https://www.zoho.com/mail/help/imap-access.html), [SMTP](https://www.zoho.com/mail/help/zoho-smtp.html)                         |
+| GMX         | Switch on POP3 and IMAP in the settings                                                                                      | [gmx.com](https://support.gmx.com/pop-imap/toggle.html), [gmx.net](https://hilfe.gmx.net/pop-imap/imap/imap-serverdaten.html)          |
+| WEB.DE      | Switch on POP3 and IMAP in the settings                                                                                      | [Servers](https://hilfe.web.de/pop-imap/imap/imap-serverdaten.html)                                                                    |
+| mail.com    | Get Premium and switch on IMAP in the settings                                                                               | [Servers](https://support.mail.com/pop-imap/imap/server.html), [settings](https://support.mail.com/pop-imap/toggle.html)               |
+| Proton Mail | Run Proton Mail Bridge, which needs a paid plan, on the same computer as the RelayMail server. Use the password Bridge shows | [Bridge](https://proton.me/support/imap-smtp-and-pop3-setup)                                                                           |
+| Gmail       | Better sign in with Google as described above. Otherwise make an app password, which needs 2-Step Verification               | [Servers](https://developers.google.com/workspace/gmail/imap/imap-smtp), [password](https://support.google.com/accounts/answer/185833) |
+
+Outlook.com, Hotmail and Live addresses [no longer accept a password](https://support.microsoft.com/en-us/office/pop-imap-and-smtp-settings-for-outlook-com-d088b986-291d-42b8-9564-9c414e2aa040) from mail apps. They need the registration from the section before.
+
+If your organization uses Zoho with its own domain, the servers are `imappro.zoho.com` and `smtppro.zoho.com`.
+
+## The Mac app
+
+The Mac app uses the same server, on port 7993 of the same Mac. `pnpm dev` works for that too. To run the server without the web app:
+
+```bash
+pnpm --filter @relaymail/api build
+pnpm --filter @relaymail/api start
+```
+
+Google and Microsoft show their sign-in pages in your browser. When you are done there, go back to RelayMail.
+
+## Run it on another computer
+
+The server can show the web app as well, so that you can open RelayMail from anywhere. Build everything with `pnpm build`, put a proxy with a certificate in front of port 7993, and fill in these lines in `.env` with your own address:
+
+```
+RELAYMAIL_PUBLIC_URL=https://mail.example.com
+RELAYMAIL_WEB_DIR=../web/dist
+RELAYMAIL_ACCESS_PASSWORD=
+```
+
+The access password needs at least 12 characters. The browser asks for it, and the user name can be anything. RelayMail is made for one person: whoever knows the password sees every account.
+
+Register `https://mail.example.com/api/oauth/gmail/callback` and `https://mail.example.com/api/oauth/microsoft/callback` as redirect addresses instead of the ones above.
+
+## Good to know
+
+- RelayMail doesn't load your whole mailbox. From Gmail it takes the newest 2,000 messages and from Microsoft one year. Through IMAP it takes the newest 2,000 of the inbox, 1,000 each of Sent and Archive, 500 of every other folder, and 200 each of Trash and Spam. Search finds only what was loaded.
+- It asks for new mail once a minute while it is open. Google and Microsoft can also report new mail on their own, but only to a server with a public address, so RelayMail doesn't use that.
+- Scheduled messages and snoozed conversations are RelayMail's own. They wait in the browser or in the Mac app, and nothing happens while that is closed.
+- Other people who are logged in to the same computer can reach port 7993. Set `RELAYMAIL_ACCESS_PASSWORD` if there are any. The Mac app can't enter it yet, so it doesn't work together with one.
+- The mail itself is stored without encryption, in the browser's storage or in the Mac app's database. FileVault protects both while the Mac is off.

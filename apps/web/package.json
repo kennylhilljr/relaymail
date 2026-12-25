@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "catalog:",
+    "@relaymail/mail-core": "workspace:*",
     "@relaymail/platform": "workspace:*",
     "@relaymail/ui": "workspace:*",
     "react": "catalog:",

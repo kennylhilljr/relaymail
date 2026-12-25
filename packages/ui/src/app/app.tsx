@@ -47,6 +47,8 @@ function useHost({ platform, actions, onKeyDown }: Runtime): void {
     [platform, actions],
   );
 
+  useEffect(() => void actions.finishSignIn(), [actions]);
+
   useEffect(() => {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('dragover', ignoreFile);

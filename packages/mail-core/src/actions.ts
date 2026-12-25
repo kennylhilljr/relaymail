@@ -1,4 +1,13 @@
-import type { Account, Category, Folder, FolderRole, MailChange, Message, Thread } from './schemas';
+import type {
+  Account,
+  Category,
+  Folder,
+  FolderRole,
+  MailChange,
+  Message,
+  RemoteEdit,
+  Thread,
+} from './schemas';
 import type { FolderMap } from './views';
 
 /** A folder, or a role that every account resolves to its own folder. */
@@ -31,6 +40,11 @@ function moveMessage(message: Message, target: MoveTarget, account: Account, fol
   return { ...message, folderId: isMine ? folderWithRole(folders, accountId, 'sent').id : to.id };
 }
 
+function withLabel(message: Message, labelId: string, on: boolean): Message {
+  const others = message.labelIds.filter((id) => id !== labelId);
+  return { ...message, labelIds: on ? [...others, labelId] : others };
+}
+
 /** Applies an action to one thread's messages, given in date order. Actions on the thread itself change none. */
 export function editMessages(
   messages: readonly Message[],
@@ -48,10 +62,7 @@ export function editMessages(
         starred: action.starred && (message.starred || index === messages.length - 1),
       }));
     case 'label':
-      return messages.map((message) => {
-        const others = message.labelIds.filter((id) => id !== action.labelId);
-        return { ...message, labelIds: action.on ? [...others, action.labelId] : others };
-      });
+      return messages.map((message) => withLabel(message, action.labelId, action.on));
     case 'move':
       return messages.map((message) => moveMessage(message, action.to, account, folders));
     case 'snooze':
@@ -70,6 +81,44 @@ export function editThread(thread: Thread, action: ThreadAction): Thread {
       return { ...thread, snoozedUntil: null };
     default:
       return thread;
+  }
+}
+
+/** Repeats an edit on a stored message: one from another mail program, or our own on a copy that predates it. */
+export function replayEdit(
+  message: Message,
+  edit: MailChange | RemoteEdit,
+  account: Account,
+  folders: FolderMap,
+): Message {
+  if (!edit.messageIds.includes(message.id)) return message;
+  switch (edit.type) {
+    case 'read':
+      return { ...message, read: edit.read };
+    case 'star':
+      return { ...message, starred: edit.starred };
+    case 'label':
+      return withLabel(message, edit.labelId, edit.on);
+    case 'move':
+      if ('to' in edit) return { ...message, folderId: edit.to.id };
+      // The folder can be gone by now. The provider will tell where its messages went.
+      return folders.has(edit.folderId)
+        ? moveMessage(message, { folderId: edit.folderId }, account, folders)
+        : message;
+  }
+}
+
+/** The edit that takes `change` back. */
+export function reverseEdit(change: MailChange): RemoteEdit {
+  switch (change.type) {
+    case 'read':
+      return { ...change, read: !change.read };
+    case 'star':
+      return { ...change, starred: !change.starred };
+    case 'label':
+      return { ...change, on: !change.on };
+    case 'move':
+      return { type: 'move', messageIds: change.messageIds, folderId: change.from.id };
   }
 }
 

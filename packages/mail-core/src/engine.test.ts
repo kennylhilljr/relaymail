@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MailAdapter } from './adapters/types';
+import {
+  ChangeRejectedError,
+  SignInNeededError,
+  SyncExpiredError,
+  UnreachableError,
+  type MailAdapter,
+} from './adapters/types';
 import { createDemoAdapter, createDemoArrival } from './demo/demo-adapter';
 import { createDemoMailbox } from './demo/mailbox';
 import { MailEngine } from './engine';
 import { INTERRUPTED_MESSAGE } from './outbox';
-import type { Draft } from './schemas';
+import type { Draft, Message, SyncPage } from './schemas';
 import { openSqliteStore } from './store/sqlite-store';
 import type { MailStore } from './store/types';
 import { createMemoryDriver } from './testing';
@@ -17,21 +23,30 @@ let clock = start;
 let store: MailStore;
 let engine: MailEngine;
 let apply: MailAdapter['apply'];
+/** Stands in for the demo provider's own sync when a test sets it. */
+let sync: MailAdapter['sync'] | null;
+let isOffline = false;
 
 function open(): Promise<MailEngine> {
   return MailEngine.open({
     store,
     now: () => clock,
-    adapterFor: (account) => ({
-      ...createDemoAdapter(account, { mailbox: () => mailbox, files: store.blobs }),
-      apply: (change) => apply(change),
-    }),
+    adapterFor: (account) => {
+      const demo = createDemoAdapter(account, { mailbox: () => mailbox, files: store.blobs });
+      return {
+        ...demo,
+        apply: (change) => apply(change),
+        sync: (cursor) => (sync ?? demo.sync)(cursor),
+        send: (message) => (isOffline ? Promise.reject(new UnreachableError()) : demo.send(message)),
+      };
+    },
   });
 }
 
 beforeEach(async () => {
   clock = start;
-  apply = vi.fn(() => Promise.resolve());
+  apply = vi.fn(() => Promise.resolve({}));
+  sync = null;
   store = await openSqliteStore(createMemoryDriver());
   await store.accounts.put(mailbox.accounts);
   engine = await open();
@@ -73,7 +88,7 @@ describe('threads', () => {
     const thread = threadOf(budget);
     const undo = await engine.act([thread.id], { type: 'read', read: true });
     const reply = { ...createDemoArrival(work, 0, clock), threadId: thread.id };
-    await engine.ingest(work.id, { messages: [reply], removedMessageIds: [] });
+    await engine.ingest(work.id, { messages: [reply] });
     await undo();
     expect(threadOf(budget)).toMatchObject({ messageCount: thread.messageCount + 1, unreadCount: 2 });
   });
@@ -87,7 +102,7 @@ describe('threads', () => {
   });
 
   it('tells the provider about edits, and tries again after a failure', async () => {
-    apply = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+    apply = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({});
     await engine.act([threadOf(budget).id], { type: 'star', starred: false });
     await vi.waitFor(async () => expect((await store.pending.all())[0]?.attempts).toBe(1));
 
@@ -98,6 +113,201 @@ describe('threads', () => {
       starred: false,
       messageIds: [`${threadOf(budget).id}-0`],
     });
+  });
+});
+
+describe('syncing', () => {
+  const page = (news: Partial<SyncPage>): SyncPage => ({
+    messages: [],
+    removed: [],
+    edits: [],
+    cursor: 'next',
+    more: false,
+    ...news,
+  });
+  const latest = async (subject: string) => (await engine.messages(threadOf(subject).id)).at(-1)!;
+
+  it('keeps an edit for as long as the provider is out of reach', async () => {
+    apply = vi.fn().mockRejectedValue(new UnreachableError());
+    await engine.act([threadOf(budget).id], { type: 'star', starred: false });
+    for (let minute = 0; minute < 20; minute++) await engine.sync(work.id);
+    expect(await store.pending.all()).toHaveLength(1);
+  });
+
+  it('takes an edit back when the provider refuses it', async () => {
+    apply = vi.fn().mockRejectedValue(new ChangeRejectedError());
+    await engine.act([threadOf(budget).id], { type: 'move', to: { role: 'archive' } });
+    await vi.waitFor(() => expect(subjects(inbox)).toContain(budget));
+    expect(await store.pending.all()).toEqual([]);
+  });
+
+  it('fetches mail although an edit fails, and still reports the edit', async () => {
+    const arrival = createDemoArrival(work, 0, clock);
+    sync = () => Promise.resolve(page({ messages: [arrival] }));
+    apply = vi.fn().mockRejectedValue(new Error('No such label'));
+    await engine.act([threadOf(budget).id], { type: 'star', starred: false });
+    await engine.sync(work.id);
+    expect(subjects(inbox)).toContain(arrival.subject);
+    expect(engine.syncState(work.id)).toMatchObject({ status: 'failed', error: 'No such label' });
+  });
+
+  it('keeps showing a problem while it tries again', async () => {
+    sync = () => Promise.reject(new SignInNeededError('The password is wrong.'));
+    await engine.sync(work.id);
+    const again = engine.sync(work.id);
+    expect(engine.syncState(work.id)).toEqual({
+      status: 'syncing',
+      error: 'The password is wrong.',
+      needsSignIn: true,
+    });
+    await again;
+    sync = () => Promise.resolve(page({}));
+    await engine.sync(work.id);
+    expect(engine.syncState(work.id)).toEqual({ status: 'idle', error: null, needsSignIn: false });
+  });
+
+  it('does not undo an edit that is made while a page is on its way', async () => {
+    const { id } = threadOf(budget);
+    const old = await engine.messages(id);
+    let deliver = (_: SyncPage) => {};
+    sync = vi.fn(() => new Promise<SyncPage>((resolve) => (deliver = resolve)));
+    apply = () => new Promise(() => undefined);
+    const syncing = engine.sync(work.id);
+    await vi.waitFor(() => expect(sync).toHaveBeenCalled());
+    await engine.act([id], { type: 'move', to: { role: 'archive' } });
+    deliver(page({ messages: old }));
+    await syncing;
+    expect(subjects(inbox)).not.toContain(budget);
+  });
+
+  it('follows a message to its new id, also when the move is undone', async () => {
+    const message = await latest(budget);
+    const moved = `${message.id} moved`;
+    apply = vi.fn(() => Promise.resolve({ [message.id]: moved }));
+    const undo = await engine.act([message.threadId], { type: 'move', to: { role: 'archive' } });
+    await vi.waitFor(async () => expect(await store.pending.all()).toEqual([]));
+    await undo();
+    expect(await latest(budget)).toEqual({ ...message, id: moved });
+    await vi.waitFor(() =>
+      expect(apply).toHaveBeenLastCalledWith(
+        expect.objectContaining({ messageIds: expect.arrayContaining([moved]) as unknown }),
+      ),
+    );
+  });
+
+  it('applies what was done in another mail program', async () => {
+    const { id, threadId } = await latest(budget);
+    const edits: SyncPage['edits'] = [
+      { type: 'read', messageIds: [id, 'never seen here'], read: false },
+      { type: 'label', messageIds: [id], labelId: 'demo-work/label-urgent', on: true },
+    ];
+    sync = () => Promise.resolve(page({ edits }));
+    await engine.sync(work.id);
+    expect(engine.thread(threadId)).toMatchObject({
+      unreadCount: 1,
+      labelIds: expect.arrayContaining(['demo-work/label-urgent']) as unknown,
+    });
+  });
+
+  it('ignores a removal from a folder the message has already left', async () => {
+    const message = await latest(budget);
+    const archived = { ...message, folderId: 'demo-work/archive' };
+    const removal = { id: message.id, folderId: message.folderId };
+    sync = (cursor) =>
+      Promise.resolve(
+        cursor === 'left'
+          ? page({ removed: [removal] })
+          : page({ messages: [archived], cursor: 'left', more: true }),
+      );
+    await engine.sync(work.id);
+    expect(await latest(budget)).toEqual(archived);
+  });
+
+  it('starts over when the provider has forgotten the cursor, and drops what is gone', async () => {
+    const first = await engine.messages(threadOf(budget).id);
+    const second = await engine.messages(threadOf('Carrier API cutover plan').id);
+    sync = vi.fn((cursor: string | null) => {
+      if (cursor === null) return Promise.resolve(page({ messages: first, cursor: 'half', more: true }));
+      if (cursor === 'half') return Promise.resolve(page({ messages: second }));
+      return Promise.reject(new SyncExpiredError());
+    });
+    await engine.sync(work.id);
+    const left = engine.threads.filter(({ accountId }) => accountId === work.id);
+    expect(left.map(({ subject }) => subject).sort()).toEqual(['Carrier API cutover plan', budget]);
+  });
+
+  it('stops starting over when the provider keeps forgetting', async () => {
+    sync = vi.fn((cursor: string | null) =>
+      cursor === null
+        ? Promise.resolve(page({ cursor: 'half', more: true }))
+        : Promise.reject(new SyncExpiredError()),
+    );
+    await engine.sync(work.id);
+    expect(sync).toHaveBeenCalledTimes(3);
+    expect(engine.syncState(work.id).status).toBe('failed');
+  });
+
+  it('announces new mail, but not the old mail of an account that was just added', async () => {
+    const arrived: string[] = [];
+    engine.subscribe((change) => arrived.push(...change.arrived.map(({ id }) => id)));
+    const mail = (id: string, sentAt: number): Message => ({
+      ...createDemoArrival(work, 0, sentAt),
+      id,
+      threadId: id,
+    });
+    sync = () => Promise.resolve(page({ messages: [mail('old', start - 1000), mail('new', start + 1000)] }));
+    await engine.sync(work.id);
+    expect(arrived).toEqual(['new']);
+  });
+});
+
+describe('removing accounts', () => {
+  const isWork = (item: { accountId: string }) => item.accountId === work.id;
+
+  it('tells other tabs and the search which conversations are gone', async () => {
+    const own = engine.threads.filter(isWork).map(({ id }) => id);
+    const gone: string[] = [];
+    engine.subscribe(({ kinds, threadIds, reloaded }) => {
+      if (kinds.has('accounts') && !reloaded) gone.push(...threadIds);
+    });
+    await engine.removeAccounts([work.id]);
+    expect(gone.sort()).toEqual(own.sort());
+  });
+
+  it('starts from the beginning when an account comes back, whatever was still on its way', async () => {
+    const asked: (string | null)[] = [];
+    let answer: (page: SyncPage) => void = () => undefined;
+    sync = (cursor) =>
+      new Promise((resolve) => {
+        asked.push(cursor);
+        answer = resolve;
+      });
+    const late = engine.sync(work.id);
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    await engine.removeAccounts([work.id]);
+    await engine.save('accounts', [work]);
+    answer({ messages: [], removed: [], edits: [], cursor: 'late', more: false });
+    await late;
+
+    void engine.sync(work.id);
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1]).toBeNull();
+  });
+
+  it('finishes at the next start when the app was closed in the middle', async () => {
+    const whole = store;
+    store = { ...whole, removeMessagesInThreads: () => new Promise(() => undefined) };
+    engine = await open();
+    void engine.removeAccounts([work.id]);
+    await vi.waitFor(() => expect(engine.threads.some(isWork)).toBe(false));
+
+    store = whole;
+    engine = await open();
+    expect(engine.threads.some(isWork)).toBe(false);
+    for (const name of ['messages', 'threads', 'folders', 'labels', 'drafts', 'pending'] as const) {
+      await vi.waitFor(async () => expect((await store[name].all()).filter(isWork)).toEqual([]));
+    }
+    expect((await store.messages.all()).length).toBeGreaterThan(0);
   });
 });
 
@@ -137,6 +347,27 @@ describe('sending', () => {
     clock = start + 60_000;
     await engine.tick();
     expect(await store.outbox.all()).toMatchObject([{ state: 'failed', error: INTERRUPTED_MESSAGE }]);
+  });
+
+  it('waits when there is no connection and sends the message later', async () => {
+    isOffline = true;
+    await engine.outbox.queue(draftTo('jonas@fjordfreight.example'), { sendAt: start, scheduled: false });
+    clock = start + 1000;
+    await engine.tick();
+    const [waiting] = await store.outbox.all();
+    expect(waiting).toMatchObject({ state: 'queued', error: 'The mail server can’t be reached.' });
+    isOffline = false;
+    clock = start + 60_000;
+    await engine.tick();
+    expect(await store.outbox.all()).toEqual([]);
+  });
+
+  it('never offers to send a message again because its copy could not be stored', async () => {
+    await engine.outbox.queue(draftTo('jonas@fjordfreight.example'), { sendAt: start, scheduled: false });
+    vi.spyOn(store.messages, 'put').mockRejectedValue(new Error('The disk is full'));
+    clock = start + 1000;
+    await engine.tick();
+    expect(await store.outbox.all()).toEqual([]);
   });
 
   it('keeps the message when an address is refused', async () => {

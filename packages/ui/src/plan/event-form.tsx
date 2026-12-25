@@ -1,21 +1,13 @@
 import type { CalendarEvent } from '@relaymail/mail-core';
 import { Mail } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useCollection } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
+import { Field } from '../components/field';
 import { Button } from '../components/ui/button';
 import { Input, Textarea } from '../components/ui/input';
 import { Switch } from '../components/ui/switch';
 import { daysBetween, startOfDay, toInputTime } from '../lib/format';
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-muted-foreground">{label}</span>
-      {children}
-    </label>
-  );
-}
 
 function addDays(ms: number, days: number): number {
   const date = new Date(ms);

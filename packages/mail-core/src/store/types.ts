@@ -57,6 +57,8 @@ export type Collections = { readonly [Name in CollectionName]: Collection<Stored
 /** Local storage for one user. The browser and the Mac app each have an implementation. */
 export interface MailStore extends Collections {
   messagesInThreads(threadIds: readonly string[]): Promise<Message[]>;
+  /** Deletes messages without reading them first, which matters when there are thousands. */
+  removeMessagesInThreads(threadIds: readonly string[]): Promise<void>;
   /** Settings are untyped here. Whoever reads one parses it with its schema. */
   getSetting(key: string): Promise<unknown>;
   setSetting(key: string, value: unknown): Promise<void>;

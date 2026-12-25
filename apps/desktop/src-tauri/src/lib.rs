@@ -1,6 +1,7 @@
 mod files;
 mod menu;
 mod quick_compose;
+mod server;
 mod tray;
 mod window;
 
@@ -57,9 +58,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_unread_count,
             files::save_file,
+            server::server_request,
             quick_compose::set_quick_compose_shortcut
         ])
         .setup(|app| {
+            app.manage(server::Server::new()?);
             menu::install(app.handle())?;
             tray::install(app.handle())?;
             window::open(app.handle())?;

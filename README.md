@@ -13,7 +13,11 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:5173. The API runs beside it on port 8787.
+Open http://localhost:5173. The API runs beside it on port 7993.
+
+## Connect your mail
+
+Gmail, Outlook and every provider with IMAP work. Google and Microsoft want you to register your own copy of the app first, and all accounts need a key that you make with one command. [docs/accounts.md](docs/accounts.md) goes through it step by step.
 
 ## Run the Mac app
 

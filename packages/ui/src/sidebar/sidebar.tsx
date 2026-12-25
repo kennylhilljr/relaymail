@@ -6,10 +6,12 @@ import {
   Clock,
   Folder as FolderIcon,
   Inbox,
+  KeyRound,
   Mail,
   OctagonAlert,
   PanelLeft,
   Pencil,
+  Plus,
   Send,
   SquarePen,
   Star,
@@ -18,7 +20,14 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
-import { useAccounts, useCollection, useFolders, useSyncState, useThreads } from '../app/queries';
+import {
+  useAccounts,
+  useCollection,
+  useFolders,
+  useSyncState,
+  useThreads,
+  useWaitingMail,
+} from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { CATEGORY_ICONS, keysOf } from '../commands/commands';
 import { Button } from '../components/ui/button';
@@ -27,6 +36,7 @@ import { cn } from '../lib/cn';
 import { CATEGORY_NAMES } from '../lib/format';
 import { updateSettings, useSettings } from '../state/settings';
 import { INBOX, type AppView } from '../state/ui';
+import { branches } from './folder-tree';
 import { NavItem, type NavItemProps } from './nav-item';
 import { countUnread } from './unread-counts';
 
@@ -132,7 +142,7 @@ function AccountSection({
   counts: ReadonlyMap<string, number>;
 }) {
   const { actions } = useRuntime();
-  const { status, error } = useSyncState(account.id);
+  const { error, needsSignIn } = useSyncState(account.id);
   const custom = folders.filter(({ role }) => role === 'custom');
   const item = (folder: Folder, icon: LucideIcon, depth = 0) => (
     <NavItem
@@ -150,11 +160,19 @@ function AccountSection({
       id={account.id}
       title={account.email}
       aside={
-        status === 'failed' ? (
-          <TriangleAlert className="size-3.5 text-destructive" aria-label={error ?? 'Could not sync'} />
-        ) : null
+        error === null ? null : <TriangleAlert className="size-3.5 text-destructive" aria-label={error} />
       }
     >
+      {needsSignIn && (
+        <button
+          type="button"
+          onClick={actions.showAccounts}
+          className="flex h-7.5 w-full items-center gap-2.5 rounded-md px-2 text-left font-medium text-destructive hover:bg-sidebar-accent"
+        >
+          <KeyRound className="size-4 shrink-0" aria-hidden />
+          Sign in again
+        </button>
+      )}
       <NavItem
         view={{ kind: 'inbox', accountId: account.id, tab: 'focused' }}
         label="Inbox"
@@ -162,11 +180,9 @@ function AccountSection({
         count={counts.get(`inbox:${account.id}`)}
         onThreads={(ids) => void actions.toInbox(ids)}
       />
-      {custom
-        .filter(({ parentId }) => parentId === null)
-        .map((folder) => (
-          <FolderBranch key={folder.id} folder={folder} all={custom} depth={0} item={item} />
-        ))}
+      {branches(custom).map((folder) => (
+        <FolderBranch key={folder.id} folder={folder} all={custom} depth={0} item={item} />
+      ))}
       {labels.map((label) => (
         <NavItem
           key={label.id}
@@ -191,12 +207,12 @@ export function Sidebar({ iconOnly }: { iconOnly: boolean }) {
   const threads = useThreads();
   const labels = useCollection('labels');
   const drafts = useCollection('drafts');
-  const scheduled = useCollection('outbox').filter((item) => item.scheduled || item.state === 'failed');
+  const waiting = useWaitingMail();
   const counts = useMemo(() => countUnread(threads, folders), [threads, folders]);
 
   const countFor = ({ view }: Place): NavItemProps['count'] => {
     if (view.kind === 'drafts') return drafts.length;
-    if (view.kind === 'scheduled') return scheduled.length;
+    if (view.kind === 'scheduled') return waiting.length;
     if (view.kind === 'inbox') return counts.get('inbox:all');
     return view.kind === 'category' ? counts.get(`category:${view.category}`) : undefined;
   };
@@ -276,6 +292,14 @@ export function Sidebar({ iconOnly }: { iconOnly: boolean }) {
                 counts={counts}
               />
             ))}
+            <button
+              type="button"
+              onClick={actions.showAccounts}
+              className="mt-4 flex h-7.5 w-full items-center gap-2.5 rounded-md px-2 text-left text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            >
+              <Plus className="size-4 shrink-0" aria-hidden />
+              Add an account
+            </button>
           </>
         )}
       </nav>

@@ -1,0 +1,129 @@
+import { expect, it } from 'vitest';
+import { composeContent, decodeText, pickParts, readHeaders, type MimePart } from './incoming';
+
+const part = (type: string, fields: Partial<MimePart> = {}): MimePart => ({
+  id: type,
+  type,
+  name: '',
+  isAttachment: false,
+  contentId: null,
+  size: 1,
+  parts: [],
+  ...fields,
+});
+const box = (kind: string, ...parts: MimePart[]) => part(`multipart/${kind}`, { parts });
+const show = (root: MimePart, texts: Record<string, string> = {}) =>
+  composeContent(pickParts(root), ({ id }) => texts[id] ?? id);
+
+it('prefers HTML, and keeps the plain version for search and previews', () => {
+  const message = show(box('alternative', part('text/plain'), box('related', part('text/html'))));
+  expect(message).toEqual({ text: 'text/plain', html: 'text/html', attachments: [] });
+});
+
+it('keeps text that comes before and after a file, as Apple Mail sends it', () => {
+  const message = show(
+    box(
+      'mixed',
+      part('text/plain', { id: 'before' }),
+      part('image/jpeg', { name: 'harbor.jpg' }),
+      part('text/plain', { id: 'after' }),
+    ),
+  );
+  expect(message).toMatchObject({
+    text: 'before\n\nafter',
+    html: null,
+    attachments: [{ name: 'harbor.jpg' }],
+  });
+});
+
+it('adds the plain footer of a mailing list to an HTML message', () => {
+  const list = box(
+    'mixed',
+    box('alternative', part('text/plain'), part('text/html')),
+    part('text/plain', { id: 'footer' }),
+  );
+  expect(show(list).html).toBe('text/html\n<p>footer</p>');
+});
+
+it('makes its own plain version when the sender left it empty', () => {
+  const message = show(box('alternative', part('text/plain'), part('text/html')), {
+    'text/plain': ' ',
+    'text/html': '<p>Hello</p>',
+  });
+  expect(message.text).toBe('Hello');
+});
+
+it('lists a picture as a file unless the text shows it', () => {
+  const root = box(
+    'related',
+    part('text/html'),
+    part('image/png', { id: 'shown', contentId: 'logo@x', name: 'logo.png' }),
+    part('image/png', { id: 'hidden', contentId: 'scan@x', name: 'scan.png' }),
+  );
+  const { attachments } = show(root, { 'text/html': '<img src="cid:logo@x">' });
+  expect(attachments.map(({ id, contentId }) => [id, contentId])).toEqual([
+    ['shown', 'logo@x'],
+    ['hidden', null],
+  ]);
+});
+
+it('treats text files, invitations and forwarded messages as files, and does not trust their names', () => {
+  const { text, attachments } = show(
+    box(
+      'mixed',
+      part('text/plain', { id: 'notes', name: 'notes.txt' }),
+      part('text/calendar'),
+      part('message/rfc822', { parts: [part('text/plain', { id: 'inner' })] }),
+      part('application/x-msdownload', { name: 'photo\u{202e}gpj.exe' }),
+    ),
+  );
+  expect(text).toBe('');
+  expect(attachments.map(({ name }) => name)).toEqual([
+    'notes.txt',
+    'Invitation.ics',
+    'Attached message.eml',
+    'photogpj.exe',
+  ]);
+});
+
+it('reads text that is UTF-8, whatever its header says, and text that is not', () => {
+  const utf8 = new TextEncoder().encode('Grüße');
+  expect(decodeText(utf8, 'iso-8859-1')).toBe('Grüße');
+  const latin = Uint8Array.from([0x47, 0x72, 0xfc, 0xdf, 0x65]);
+  expect(decodeText(latin, 'iso-8859-1')).toBe('Grüße');
+  expect(decodeText(latin, 'no-such-charset')).toBe('Grüße');
+  const japanese = Uint8Array.from([0x1b, 0x24, 0x42, 0x24, 0x22, 0x1b, 0x28, 0x42]);
+  expect(decodeText(japanese, 'iso-2022-jp')).toBe('あ');
+});
+
+it('reads headers in all their forms', () => {
+  const headers = (fields: Record<string, string>) =>
+    readHeaders(Object.entries(fields).map(([name, value]) => ({ name, value })));
+  expect(
+    headers({
+      FROM: '=?utf-8?q?Zo=C3=AB?= <zoe@example.com>',
+      To: 'Team: a@example.com, "B, C" <b@example.com>;',
+      Subject: '=?utf-8?b?R3LDvMOfZQ==?=',
+      'Message-Id': ' <m3@x> ',
+      References: '<m1@x>\r\n <m2@x>',
+      'In-Reply-To': '<m2@x>',
+    }),
+  ).toEqual({
+    from: { name: 'Zoë', email: 'zoe@example.com' },
+    replyTo: [],
+    to: [
+      { name: '', email: 'a@example.com' },
+      { name: 'B, C', email: 'b@example.com' },
+    ],
+    cc: [],
+    bcc: [],
+    subject: 'Grüße',
+    messageId: '<m3@x>',
+    references: ['<m1@x>', '<m2@x>'],
+    bulk: false,
+  });
+  expect(headers({ 'In-Reply-To': '<m2@x>' }).references).toEqual(['<m2@x>']);
+  expect(headers({}).from).toEqual({ name: 'Unknown sender', email: '' });
+  expect(headers({ 'List-Id': 'News <news.example.com>' }).bulk).toBe(true);
+  expect(headers({ 'Auto-Submitted': 'no' }).bulk).toBe(false);
+});

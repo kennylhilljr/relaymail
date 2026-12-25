@@ -12,6 +12,7 @@ function chunks<T>(items: readonly T[]): T[][] {
 }
 
 const marks = (count: number, mark = '?') => Array<string>(count).fill(mark).join(', ');
+const IN_THREADS = "json_extract(doc, '$.threadId') IN";
 
 /**
  * Each collection is a table of JSON documents. Table names come from COLLECTION_NAMES, never from input.
@@ -57,13 +58,15 @@ export async function openSqliteStore(driver: SqlDriver): Promise<MailStore> {
     messagesInThreads: async (threadIds) => {
       const found = await Promise.all(
         chunks(threadIds).map((chunk) =>
-          read<Message>(
-            `SELECT doc FROM messages WHERE json_extract(doc, '$.threadId') IN (${marks(chunk.length)})`,
-            chunk,
-          ),
+          read<Message>(`SELECT doc FROM messages WHERE ${IN_THREADS} (${marks(chunk.length)})`, chunk),
         ),
       );
       return found.flat();
+    },
+    removeMessagesInThreads: async (threadIds) => {
+      for (const chunk of chunks(threadIds)) {
+        await driver.execute(`DELETE FROM messages WHERE ${IN_THREADS} (${marks(chunk.length)})`, chunk);
+      }
     },
     getSetting: async (key) =>
       (await read<{ value: unknown }>('SELECT doc FROM settings WHERE id = ?', [key]))[0]?.value,

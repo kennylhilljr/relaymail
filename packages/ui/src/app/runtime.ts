@@ -1,6 +1,7 @@
 import {
   createDemoAdapter,
   createDemoMailbox,
+  createRemoteAdapter,
   MailEngine,
   openSqliteStore,
   type DemoMailbox,
@@ -12,6 +13,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { createShortcutHandler } from '../commands/shortcuts';
 import { SettingsSchema, useSettings } from '../state/settings';
 import { useUi } from '../state/ui';
+import { createAccountActions, type AccountActions } from './account-actions';
 import { startBackgroundWork } from './background';
 import { createComposeActions, type ComposeActions } from './compose-actions';
 import { seedDemo } from './demo';
@@ -28,7 +30,7 @@ export interface Services {
 }
 
 export interface Runtime extends Services {
-  actions: MailActions & ComposeActions & PlanActions;
+  actions: MailActions & ComposeActions & PlanActions & AccountActions;
   /** The one keyboard handler. Mail frames pass their key presses on to it. */
   onKeyDown: (event: KeyboardEvent) => void;
 }
@@ -66,7 +68,7 @@ async function start(platform: Platform): Promise<Runtime> {
       if (account.provider === 'demo') {
         return createDemoAdapter(account, { mailbox: demoMailbox, files: store.blobs });
       }
-      throw new Error(`${account.email} can't be reached yet.`);
+      return createRemoteAdapter((operation, input) => platform.mail.call(account.id, operation, input));
     },
   });
   const reloadSettings = await connectSettings(engine);
@@ -78,16 +80,21 @@ async function start(platform: Platform): Promise<Runtime> {
   connectQueries(engine, queries);
 
   const services: Services = { platform, engine, search: createSearchWorker(), queries };
+  const mailActions = createMailActions(services);
   const runtime: Runtime = {
     ...services,
     actions: {
-      ...createMailActions(services),
+      ...mailActions,
       ...createComposeActions(services),
       ...createPlanActions(services),
+      ...createAccountActions(services, mailActions),
     },
     onKeyDown: createShortcutHandler((command) => void command.run(runtime)),
   };
 
+  // In a new browser, the server may already have accounts. Then nobody needs the demo.
+  const adopted = runtime.actions.adoptAccounts();
+  if (engine.accounts.size === 0) await adopted;
   if (engine.accounts.size === 0) await seedDemo(engine, demoMailbox());
   await preload(engine, queries);
   startIndexing(engine, services.search, () => {

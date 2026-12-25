@@ -19,7 +19,8 @@ export function blankDraft(account: Account, fields: Partial<Draft> = {}): Draft
     id: newId(),
     accountId: account.id,
     threadId: null,
-    replyToMessageId: null,
+    inReplyTo: null,
+    references: [],
     to: [],
     cc: [],
     bcc: [],
@@ -75,7 +76,8 @@ export function replyDraft(kind: 'reply' | 'reply-all', message: Message, accoun
   const intro = `On ${formatFull(message.sentAt)}, ${formatAddress(message.from)} wrote:`;
   return blankDraft(account, {
     threadId: message.threadId,
-    replyToMessageId: message.id,
+    inReplyTo: message.messageId,
+    references: message.messageId ? [...message.references, message.messageId] : message.references,
     to,
     cc: all ? pick(message.cc, [me, ...to]) : [],
     subject: `Re: ${baseSubject(message.subject)}`,

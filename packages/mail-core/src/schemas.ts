@@ -144,7 +144,9 @@ export const DraftSchema = z.object({
   id: Id,
   accountId: Id,
   threadId: Id.nullable(),
-  replyToMessageId: Id.nullable(),
+  /** The next two keep a reply in its conversation. They are copied from the message being answered. */
+  inReplyTo: z.string().nullable(),
+  references: z.array(z.string()),
   to: z.array(AddressSchema),
   cc: z.array(AddressSchema),
   bcc: z.array(AddressSchema),
@@ -169,6 +171,7 @@ export const OutboxItemSchema = z.object({
   sendAt: Time,
   scheduled: z.boolean(),
   state: z.enum(['queued', 'sending', 'failed']),
+  /** What went wrong the last time. A message that is still queued waits for a connection. */
   error: z.string().nullable(),
 });
 export type OutboxItem = z.infer<typeof OutboxItemSchema>;
@@ -176,14 +179,49 @@ export type OutboxItem = z.infer<typeof OutboxItemSchema>;
 export const SnippetSchema = z.object({ id: Id, name: z.string().min(1), html: z.string() });
 export type Snippet = z.infer<typeof SnippetSchema>;
 
+const ReadEdit = z.object({ type: z.literal('read'), messageIds: z.array(Id), read: z.boolean() });
+const StarEdit = z.object({ type: z.literal('star'), messageIds: z.array(Id), starred: z.boolean() });
+const LabelEdit = z.object({
+  type: z.literal('label'),
+  messageIds: z.array(Id),
+  labelId: Id,
+  on: z.boolean(),
+});
+
 /** A local edit the provider still has to hear about. */
 export const MailChangeSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('read'), messageIds: z.array(Id), read: z.boolean() }),
-  z.object({ type: z.literal('star'), messageIds: z.array(Id), starred: z.boolean() }),
-  z.object({ type: z.literal('label'), messageIds: z.array(Id), labelId: Id, on: z.boolean() }),
+  ReadEdit,
+  StarEdit,
+  LabelEdit,
   z.object({ type: z.literal('move'), messageIds: z.array(Id), from: FolderSchema, to: FolderSchema }),
 ]);
 export type MailChange = z.infer<typeof MailChangeSchema>;
+
+/** An edit that was made in another mail program. */
+export const RemoteEditSchema = z.discriminatedUnion('type', [
+  ReadEdit,
+  StarEdit,
+  LabelEdit,
+  z.object({ type: z.literal('move'), messageIds: z.array(Id), folderId: Id }),
+]);
+export type RemoteEdit = z.infer<typeof RemoteEditSchema>;
+
+/** One batch of news from a provider. */
+export const SyncPageSchema = z.object({
+  /** Full lists, sent only when the provider returned them. */
+  folders: z.array(FolderSchema).optional(),
+  labels: z.array(LabelSchema).optional(),
+  /** New messages, and complete new copies of known ones. */
+  messages: z.array(MessageSchema),
+  /** Messages that are gone. With a folder, only if the message is still in that folder here. */
+  removed: z.array(z.object({ id: Id, folderId: Id.nullable() })),
+  /** In the order they were made. Edits of messages that aren't stored here are skipped. */
+  edits: z.array(RemoteEditSchema),
+  /** Pass this back to continue. Its format is the adapter's own business. */
+  cursor: z.string(),
+  more: z.boolean(),
+});
+export type SyncPage = z.infer<typeof SyncPageSchema>;
 
 export const PendingChangeSchema = z.object({
   id: Id,

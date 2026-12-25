@@ -13,14 +13,13 @@ export function startIndexing(engine: MailEngine, search: SearchBackend, onReady
   async function indexBatch(): Promise<void> {
     const ids = [...waiting].slice(0, BATCH);
     for (const id of ids) waiting.delete(id);
-    const byThread = new Map<string, Message[]>(ids.map((id) => [id, []]));
-    for (const message of await engine.store.messagesInThreads(ids)) {
+    const threads = ids.flatMap((id) => engine.thread(id) ?? []);
+    const byThread = new Map<string, Message[]>(threads.map(({ id }) => [id, []]));
+    for (const message of await engine.store.messagesInThreads([...byThread.keys()])) {
       byThread.get(message.threadId)?.push(message);
     }
-    const threads = ids.flatMap((id) => engine.thread(id) ?? []);
-    const known = new Set(threads.map((thread) => thread.id));
     search.upsert(threads.map((thread) => toSearchDoc(thread, byThread.get(thread.id) ?? [])));
-    search.remove(ids.filter((id) => !known.has(id)));
+    search.remove(ids.filter((id) => !byThread.has(id)));
   }
 
   async function run(): Promise<void> {

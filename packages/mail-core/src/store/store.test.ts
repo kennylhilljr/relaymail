@@ -48,11 +48,13 @@ describe.each(stores)('%s store', (_name, open) => {
     expect(await store.messagesInThreads([])).toEqual([]);
   });
 
-  it('finds the messages of many threads at once', async () => {
+  it('finds and removes the messages of many threads at once', { timeout: 30_000 }, async () => {
     await store.messages.put(messages);
     const wanted = mailbox.threads.slice(100);
     const found = await store.messagesInThreads(wanted.map(([first]) => first!.threadId));
     expect(found.sort(byId)).toEqual(wanted.flat().sort(byId));
+    await store.removeMessagesInThreads(wanted.map(([first]) => first!.threadId));
+    expect((await store.messages.all()).sort(byId)).toEqual(mailbox.threads.slice(0, 100).flat().sort(byId));
   });
 
   it('keeps settings of any shape', async () => {

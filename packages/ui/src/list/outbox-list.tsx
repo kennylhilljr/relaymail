@@ -1,8 +1,9 @@
 import { CalendarClock, Pencil, Send, TriangleAlert } from 'lucide-react';
-import { useCollection } from '../app/queries';
+import { useWaitingMail } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { EmptyState } from '../components/empty-state';
 import { Button } from '../components/ui/button';
+import { cn } from '../lib/cn';
 import { formatUpcoming } from '../lib/format';
 import { useNow } from '../lib/use-now';
 import { recipientNames } from './draft-list';
@@ -11,9 +12,7 @@ import { recipientNames } from './draft-list';
 export function OutboxList() {
   const { actions, engine } = useRuntime();
   const now = useNow();
-  const items = useCollection('outbox')
-    .filter((item) => item.scheduled || item.state === 'failed')
-    .sort((a, b) => a.sendAt - b.sendAt);
+  const items = useWaitingMail().toSorted((a, b) => a.sendAt - b.sendAt);
   if (items.length === 0) {
     return (
       <EmptyState icon={CalendarClock} title="Nothing scheduled">
@@ -33,14 +32,23 @@ export function OutboxList() {
             <div className="flex items-baseline gap-2">
               <span className="truncate">{recipientNames(item.draft)}</span>
               <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                {item.state === 'failed' ? 'Not sent' : formatUpcoming(item.sendAt, now)}
+                {item.state === 'failed'
+                  ? 'Not sent'
+                  : item.error
+                    ? 'Waiting for a connection'
+                    : formatUpcoming(item.sendAt, now)}
               </span>
             </div>
             <div className="truncate font-medium">{item.draft.subject || 'No subject'}</div>
             {item.error && (
-              <p className="mt-1 flex gap-1.5 text-destructive">
+              <p
+                className={cn(
+                  'mt-1 flex gap-1.5',
+                  item.state === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+                )}
+              >
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                {item.error}
+                {item.state === 'failed' ? item.error : `${item.error} RelayMail keeps trying.`}
               </p>
             )}
             <div className="mt-2 flex gap-1.5">

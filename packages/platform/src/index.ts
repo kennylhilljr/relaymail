@@ -29,6 +29,61 @@ export interface AiTransport {
   setPolicy(patch: Partial<AiHostPolicy>): Promise<AiHostPolicy>;
 }
 
+/** Providers that sign people in on their own page. */
+export type SignInProvider = 'gmail' | 'microsoft';
+
+export interface MailServer {
+  host: string;
+  port: number;
+  /** `tls` is encrypted from the start, `starttls` from right after the greeting. */
+  security: 'tls' | 'starttls' | 'none';
+}
+
+export interface ImapServers {
+  username: string;
+  imap: MailServer;
+  smtp: MailServer;
+}
+
+/** What the user fills in to add an account with a password. */
+export interface ImapSettings extends ImapServers {
+  name: string;
+  email: string;
+  password: string;
+}
+
+/** An account the host is signed in to. Its password or token never leaves the host. */
+export interface HostAccount {
+  id: string;
+  provider: SignInProvider | 'imap';
+  name: string;
+  email: string;
+  /** HTML, or an empty string. */
+  signature: string;
+  /** Only for IMAP, so that the form can be filled in again. */
+  servers: ImapServers | null;
+}
+
+export interface MailHostStatus {
+  /** `offline`: it can't be reached. `no-storage`: it has no master key, so it can't keep a sign-in. */
+  problem: 'offline' | 'no-storage' | null;
+  /** The providers it has a client ID for. */
+  signIns: readonly SignInProvider[];
+}
+
+/** Talks to mail servers for the UI and keeps the passwords and tokens for that. */
+export interface MailHost {
+  status(): Promise<MailHostStatus>;
+  accounts(): Promise<HostAccount[]>;
+  /** Opens the provider's sign-in page. Name an account to sign in to that one again. */
+  signIn(provider: SignInProvider, accountId?: string): Promise<void>;
+  addImap(settings: ImapSettings): Promise<HostAccount>;
+  /** Forgets the sign-in. Mail on the provider's side is not touched. */
+  remove(accountId: string): Promise<void>;
+  /** Runs one operation of a mail adapter and returns the answer as it came. */
+  call(accountId: string, operation: string, input: unknown): Promise<unknown>;
+}
+
 export interface SqlDriver {
   execute(sql: string, params?: readonly unknown[]): Promise<void>;
   select<Row>(sql: string, params?: readonly unknown[]): Promise<Row[]>;
@@ -46,6 +101,7 @@ export type HostCommand = 'compose' | 'settings';
 
 export interface Platform {
   readonly kind: 'web' | 'macos';
+  readonly mail: MailHost;
   openStorage(): Promise<StorageBackend>;
   notify(request: NotificationRequest): Promise<void>;
   setUnreadCount(count: number): Promise<void>;

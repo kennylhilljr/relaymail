@@ -24,7 +24,7 @@ export function DataPage() {
       </SettingsRow>
       <SettingsRow
         label="Start over"
-        hint="Deletes all mail, drafts, tasks and settings stored here, and brings the demo mailbox back. Mail on a server is not touched."
+        hint="Deletes all mail, drafts, tasks and settings stored here. Accounts you signed in to fetch their mail again. Without any, the demo mailbox comes back."
       >
         {isAsking ? (
           <div className="flex gap-2">

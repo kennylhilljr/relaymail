@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { cn } from '../lib/cn';
 
 export function SettingsSection({ title, children }: { title?: string; children: ReactNode }) {
   return (
@@ -6,6 +7,18 @@ export function SettingsSection({ title, children }: { title?: string; children:
       {title && <h3 className="mb-1 font-semibold">{title}</h3>}
       {children}
     </section>
+  );
+}
+
+/** Something that keeps a page from working, above the settings it affects. */
+export function SettingsNotice({ isError = false, children }: { isError?: boolean; children: ReactNode }) {
+  return (
+    <p
+      role={isError ? 'alert' : 'status'}
+      className={cn('my-2 rounded-md bg-muted px-3 py-2 text-pretty', isError && 'text-destructive')}
+    >
+      {children}
+    </p>
   );
 }
 

@@ -5,11 +5,13 @@ import type {
   Label,
   MailEngine,
   Message,
+  OutboxItem,
   StoredTypes,
   SyncState,
   Thread,
   FolderMap,
 } from '@relaymail/mail-core';
+import type { MailHostStatus } from '@relaymail/platform';
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useRuntime } from './runtime-context';
@@ -46,10 +48,33 @@ export const useThread = (id: string | null): Thread | undefined =>
 export const useSyncState = (accountId: string): SyncState =>
   useEngine((engine) => engine.syncState(accountId));
 
+/** True while the first mail of an account is on its way. Null stands for any account. */
+export function useIsFilling(accountId: string | null): boolean {
+  return useEngine((engine) =>
+    [...engine.accounts.keys()].some(
+      (id) =>
+        (accountId === null || id === accountId) &&
+        engine.syncState(id).status === 'syncing' &&
+        !engine.threads.some((thread) => thread.accountId === id),
+    ),
+  );
+}
+
 /** The user's own addresses in lower case. */
 export function useMyEmails(): ReadonlySet<string> {
   const accounts = useAccounts();
   return useMemo(() => new Set([...accounts.values()].map(({ email }) => email.toLowerCase())), [accounts]);
+}
+
+/** What the host can do for accounts now. While something is wrong, it is asked again until that is fixed. */
+export function useMailHost(): MailHostStatus | undefined {
+  const { platform } = useRuntime();
+  return useQuery({
+    queryKey: ['mail-host'],
+    queryFn: () => platform.mail.status(),
+    staleTime: 0,
+    refetchInterval: ({ state }) => (state.data?.problem ? 5000 : false),
+  }).data;
 }
 
 function collectionQuery<Name extends CollectionName>(engine: MailEngine, name: Name) {
@@ -68,6 +93,11 @@ const NOTHING: readonly never[] = [];
 export function useCollection<Name extends CollectionName>(name: Name): readonly StoredTypes[Name][] {
   const { engine } = useRuntime();
   return useQuery(collectionQuery(engine, name)).data ?? NOTHING;
+}
+
+/** Messages that stay in the outbox for a while: scheduled ones, and those that could not leave. */
+export function useWaitingMail(): readonly OutboxItem[] {
+  return useCollection('outbox').filter((item) => item.scheduled || item.error !== null);
 }
 
 export function useLabels(): ReadonlyMap<string, Label> {

@@ -15,6 +15,11 @@ export function openDexieStore(name: string): MailStore {
     settings: 'key',
   });
   const settings = db.table<Setting, string>('settings');
+  const inThreads = (threadIds: readonly string[]) =>
+    db
+      .table<Message, string>('messages')
+      .where('threadId')
+      .anyOf([...threadIds]);
 
   return {
     ...buildCollections((collection) => {
@@ -26,12 +31,8 @@ export function openDexieStore(name: string): MailStore {
         remove: (ids) => table.bulkDelete([...ids]),
       };
     }),
-    messagesInThreads: (threadIds) =>
-      db
-        .table<Message, string>('messages')
-        .where('threadId')
-        .anyOf([...threadIds])
-        .toArray(),
+    messagesInThreads: (threadIds) => inThreads(threadIds).toArray(),
+    removeMessagesInThreads: async (threadIds) => void (await inThreads(threadIds).delete()),
     getSetting: async (key) => (await settings.get(key))?.value,
     setSetting: async (key, value) => void (await settings.put({ key, value })),
     clear: async () => {

@@ -38,6 +38,8 @@ export interface UiState {
   picker: PickerPage | null;
   dialog: 'settings' | 'shortcuts' | null;
   settingsPage: SettingsPage;
+  /** Why the last sign-in failed, until the user tries again. */
+  signInProblem: string | null;
   composers: readonly OpenComposer[];
   /** The day shown in the plan panel. Null means today, also after midnight. */
   planDay: number | null;
@@ -76,6 +78,7 @@ export const useUi = create<UiState>()(() => ({
   picker: null,
   dialog: null,
   settingsPage: 'appearance',
+  signInProblem: null,
   composers: [],
   planDay: null,
   editedEvent: null,

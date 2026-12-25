@@ -1,8 +1,17 @@
+import { createServerHost } from '@relaymail/mail-core';
 import type { Platform } from '@relaymail/platform';
 
 export function createWebPlatform(): Platform {
   return {
     kind: 'web',
+    mail: createServerHost({
+      request: (path, init) => fetch(path, init),
+      // The sign-in page takes the place of RelayMail and leads back to it.
+      open(path) {
+        location.assign(path);
+        return Promise.resolve();
+      },
+    }),
     openStorage: () => Promise.resolve({ kind: 'indexeddb', name: 'relaymail' }),
     async notify({ title, body }) {
       if (!('Notification' in window)) return;

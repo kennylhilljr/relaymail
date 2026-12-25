@@ -90,10 +90,11 @@ function labelsFor(
   return labels.map(([name, color]) => ({ id: idOf(accountId, `label ${name}`), accountId, name, color }));
 }
 
+const headerId = (threadId: string, index: number) => `<${threadId}.${index}@harborline.example>`;
+
 function toMessages(seed: ThreadSeed, threadId: string, now: number): Message[] {
   const account = ACCOUNTS[seed.account];
   const me: Address = { name: account.name, email: account.email };
-  const headerId = (index: number) => `<${threadId}.${index}@harborline.example>`;
   const firstUnread = seed.messages.length - (seed.unread ?? 0);
   let lastSender: Address | null = null;
 
@@ -127,8 +128,8 @@ function toMessages(seed: ThreadSeed, threadId: string, now: number): Message[] 
         size,
         contentId: null,
       })),
-      messageId: headerId(index),
-      references: Array.from({ length: index }, (_, earlier) => headerId(earlier)),
+      messageId: headerId(threadId, index),
+      references: Array.from({ length: index }, (_, earlier) => headerId(threadId, earlier)),
       bulk: message.bulk ?? false,
     };
   });
@@ -172,7 +173,8 @@ export function createDemoMailbox({ now, seed = 7, threads: count = 10_000 }: De
     id,
     accountId: WORK.id,
     threadId: null,
-    replyToMessageId: null,
+    inReplyTo: null,
+    references: [],
     cc: [],
     bcc: [],
     quote: null,
@@ -180,6 +182,13 @@ export function createDemoMailbox({ now, seed = 7, threads: count = 10_000 }: De
     updatedAt: now - 3_600_000,
     ...fields,
   });
+
+  /** Fields of a draft that answers the first message of a thread. */
+  const answering = (subject: string) => {
+    const threadId = idBySubject(subject);
+    const first = headerId(threadId, 0);
+    return { threadId, inReplyTo: first, references: [first] };
+  };
 
   return {
     accounts: [WORK, PERSONAL],
@@ -264,8 +273,7 @@ export function createDemoMailbox({ now, seed = 7, threads: count = 10_000 }: De
         to: [people.jonas],
         subject: 'Re: Renewal before our quarter closes',
         html: '<p>Hi Jonas,</p><p>Thanks for laying this out. The price is fine up to 40,000 shipments a month. On the credit, I</p>',
-        threadId: idBySubject('Renewal before our quarter closes'),
-        replyToMessageId: `${idBySubject('Renewal before our quarter closes')}-0`,
+        ...answering('Renewal before our quarter closes'),
       }),
     ],
     outbox: [
@@ -279,8 +287,7 @@ export function createDemoMailbox({ now, seed = 7, threads: count = 10_000 }: De
           to: [people.ravi],
           subject: 'Re: Lunch for the all-hands',
           html: '<p>Hello Ravi,</p><p>71 people, nine vegetarians and three without gluten this time. The bowls, please.</p><p>Alex</p>',
-          threadId: idBySubject('Lunch for the all-hands'),
-          replyToMessageId: `${idBySubject('Lunch for the all-hands')}-0`,
+          ...answering('Lunch for the all-hands'),
         }),
       },
     ],

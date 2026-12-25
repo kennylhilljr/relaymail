@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { App } from './app';
+import { App, expect, test } from './app';
 
 interface LayoutShift extends PerformanceEntry {
   value: number;

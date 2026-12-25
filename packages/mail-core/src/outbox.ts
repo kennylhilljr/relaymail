@@ -1,10 +1,11 @@
+import { UnreachableError } from './adapters/types';
 import { newId } from './id';
 import type { Draft, OutboxItem } from './schemas';
 import type { Collection } from './store/types';
 
 export interface OutboxOptions {
   items: Collection<OutboxItem>;
-  /** Hands the message to the provider. Throws if it was not accepted. */
+  /** Hands the message to the provider. Throws an `UnreachableError` if it never left, or why it was refused. */
   deliver(item: OutboxItem): Promise<void>;
   now(): number;
   onChange(): void;
@@ -12,6 +13,8 @@ export interface OutboxOptions {
 
 /** Waits this long past `sendAt`, so an Undo clicked at the last moment still wins. */
 const GRACE_MS = 400;
+/** How long a message waits before it looks for a connection again. */
+const RETRY_MS = 30_000;
 
 export const INTERRUPTED_MESSAGE =
   'RelayMail closed while this was being sent. Check your Sent folder before you try again.';
@@ -85,7 +88,9 @@ export class Outbox {
       this.#options.onChange();
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'The message could not be sent.';
-      await this.#save({ ...item, state: 'failed', error: reason });
+      const next: Partial<OutboxItem> =
+        error instanceof UnreachableError ? { sendAt: this.#options.now() + RETRY_MS } : { state: 'failed' };
+      await this.#save({ ...item, ...next, error: reason });
     }
   }
 

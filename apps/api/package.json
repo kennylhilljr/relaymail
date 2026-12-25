@@ -4,21 +4,29 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "build": "tsdown",
-    "start": "node dist/index.js",
+    "start": "node --env-file-if-exists=../../.env dist/index.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
     "test": "vitest run"
   },
   "dependencies": {
     "@hono/node-server": "catalog:",
+    "@relaymail/mail-core": "workspace:*",
+    "@relaymail/platform": "workspace:*",
     "hono": "catalog:",
+    "imapflow": "catalog:",
+    "nodemailer": "catalog:",
+    "openid-client": "catalog:",
+    "postal-mime": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@relaymail/config": "workspace:*",
     "@types/node": "catalog:",
+    "hoodiecrow-imap": "catalog:",
+    "smtp-server": "catalog:",
     "tsdown": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

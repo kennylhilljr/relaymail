@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { FakeServer } from './server';
 
 /** The demo mailbox. Every test starts with a new browser profile, and so with the same mail. */
 export class App {
@@ -58,7 +59,15 @@ export class App {
 const OWN_NOISE = /^Blocked script execution in 'about:srcdoc'/;
 
 /** Opens the app, and fails when anything ends up in the console as an error. */
-export const test = base.extend<{ app: App }>({
+export const test = base.extend<{ server: FakeServer; app: App }>({
+  server: [
+    async ({ page }, use) => {
+      const server = new FakeServer();
+      await page.route('**/api/**', (route) => server.answer(route));
+      await use(server);
+    },
+    { auto: true },
+  ],
   app: async ({ page }, use) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));

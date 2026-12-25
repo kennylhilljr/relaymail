@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
+  AtSign,
   CalendarClock,
   CalendarPlus,
   CircleHelp,
@@ -421,6 +422,13 @@ export const COMMANDS: readonly Command[] = [
     run: () => useUi.setState({ dialog: 'settings' }),
   },
   {
+    id: 'accounts',
+    title: 'Add or remove an account',
+    group: 'App',
+    icon: AtSign,
+    run: ({ actions }) => actions.showAccounts(),
+  },
+  {
     id: 'sync',
     title: 'Check for new mail',
     group: 'App',
@@ -438,7 +446,7 @@ export const COMMANDS: readonly Command[] = [
       if (!account) return;
       const now = Date.now();
       const message = createDemoArrival(account, Math.floor(now / 1000), now);
-      await engine.ingest(account.id, { messages: [message], removedMessageIds: [] });
+      await engine.ingest(account.id, { messages: [message] });
     },
   },
   {

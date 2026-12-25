@@ -47,6 +47,8 @@ export function createComposeActions({ engine, platform }: Services) {
   const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Messages in their undo window, with the place their composer had. */
   const leaving = new Map<string, Place>();
+  /** Those of them that wait for a connection, which the user has been told. */
+  const delayed = new Set<string>();
 
   const composerOf = (id: string) => useUi.getState().composers.find(({ draft }) => draft.id === id);
 
@@ -151,7 +153,13 @@ export function createComposeActions({ engine, platform }: Services) {
     const items = new Map((await engine.store.outbox.all()).map((item) => [item.id, item]));
     for (const id of leaving.keys()) {
       const item = items.get(id);
-      if (item && item.state !== 'failed') continue;
+      if (item && item.state !== 'failed') {
+        if (item.error !== null && !delayed.has(id)) {
+          delayed.add(id);
+          toast(`${item.error} Your message goes out when there is a connection.`, { id, duration: 10_000 });
+        }
+        continue;
+      }
       leaving.delete(id);
       // A toast keeps its old options until they are replaced.
       const options = { id, action: undefined, duration: undefined };
@@ -203,6 +211,8 @@ export function createComposeActions({ engine, platform }: Services) {
   function compose(): void {
     const account = currentAccount();
     if (account) openDraft(blankDraft(account), 'window');
+    // Nobody can write without an account, so the next step is to add one.
+    else useUi.setState({ dialog: 'settings', settingsPage: 'accounts' });
   }
 
   return {

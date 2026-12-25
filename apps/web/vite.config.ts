@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 
 /**
  * Production policy. connect-src has no cloud hosts, so the browser itself stops the page from calling an
@@ -32,6 +33,13 @@ const csp: Plugin = {
   ],
 };
 
+/** The API server reads its port from the same file. */
+const { RELAYMAIL_API_PORT } = loadEnv(
+  'development',
+  fileURLToPath(new URL('../..', import.meta.url)),
+  'RELAYMAIL_API_PORT',
+);
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), csp],
   // The first versions with light-dark(), which the theme is built on.
@@ -40,6 +48,6 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { '/api': `http://127.0.0.1:${process.env.RELAYMAIL_API_PORT ?? 8787}` },
+    proxy: { '/api': `http://127.0.0.1:${RELAYMAIL_API_PORT || 7993}` },
   },
 });

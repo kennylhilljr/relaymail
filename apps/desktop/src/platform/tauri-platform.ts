@@ -1,3 +1,4 @@
+import { createServerHost } from '@relaymail/mail-core';
 import type { HostCommand, Platform, SqlDriver } from '@relaymail/platform';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -16,9 +17,22 @@ async function openDatabase(): Promise<SqlDriver> {
   };
 }
 
+/** Mail accounts are kept by the RelayMail server on this Mac. The page can only reach it through Rust. */
+const mail = createServerHost({
+  async request(path, { method, body = '' }) {
+    const headers = { path, method };
+    return new Response(
+      await invoke<ArrayBuffer>('server_request', new TextEncoder().encode(body), { headers }),
+    );
+  },
+  // The browser shows the result as well, and RelayMail looks for it when the user comes back.
+  open: (path) => openUrl(`http://localhost:7993${path}${path.includes('?') ? '&' : '?'}app=1`),
+});
+
 export function createTauriPlatform(): Platform {
   return {
     kind: 'macos',
+    mail,
     openStorage: async () => ({ kind: 'sqlite', driver: await openDatabase() }),
     async notify(request) {
       const granted = (await isPermissionGranted()) || (await requestPermission()) === 'granted';

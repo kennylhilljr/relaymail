@@ -1,6 +1,19 @@
 import { z } from 'zod';
-import { changesBetween, editMessages, editThread, type ThreadAction } from './actions';
-import { ChangeRejectedError, type MailAdapter, type SyncPage } from './adapters/types';
+import {
+  changesBetween,
+  editMessages,
+  editThread,
+  replayEdit,
+  reverseEdit,
+  type ThreadAction,
+} from './actions';
+import {
+  ChangeRejectedError,
+  SignInNeededError,
+  SyncExpiredError,
+  UnreachableError,
+  type MailAdapter,
+} from './adapters/types';
 import { newId } from './id';
 import { Outbox } from './outbox';
 import {
@@ -8,8 +21,10 @@ import {
   type Account,
   type Attachment,
   type Folder,
+  type Label,
   type Message,
   type OutboxItem,
+  type SyncPage,
   type Thread,
 } from './schemas';
 import {
@@ -37,7 +52,21 @@ export interface EngineChange {
 export interface SyncState {
   status: 'idle' | 'syncing' | 'failed';
   error: string | null;
+  /** The provider refused the stored sign-in, so trying again won't help. */
+  needsSignIn: boolean;
 }
+
+/** What `ingest` accepts. An adapter always sends a whole page. */
+export type News = Pick<SyncPage, 'messages'> & Partial<SyncPage>;
+
+const ProgressSchema = z.object({
+  cursor: z.string().nullable(),
+  /** When the account was first synced. */
+  since: z.number(),
+  /** Everything is being fetched again because the provider forgot the cursor. */
+  rebuilding: z.boolean(),
+});
+type Progress = z.infer<typeof ProgressSchema>;
 
 export interface EngineOptions {
   store: MailStore;
@@ -50,7 +79,7 @@ export type Undo = () => Promise<void>;
 /** Collections the UI edits directly. Threads and messages go through `act` and `sync` instead. */
 export type EditableName = 'accounts' | 'tasks' | 'events' | 'drafts' | 'snippets' | 'blobs';
 
-/** After this many tries a change is dropped, so one bad edit can't block an account for good. */
+/** After this many tries a change is taken back, so one bad edit can't block an account for good. */
 const MAX_ATTEMPTS = 10;
 
 function groupByThread(messages: readonly Message[]): Map<string, Message[]> {
@@ -63,7 +92,13 @@ function groupByThread(messages: readonly Message[]): Map<string, Message[]> {
   return groups;
 }
 
-const IDLE: SyncState = { status: 'idle', error: null };
+const IDLE: SyncState = { status: 'idle', error: null, needsSignIn: false };
+
+function isSameList(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
+  const text = (items: readonly { id: string }[]) =>
+    JSON.stringify([...items].sort((x, y) => (x.id < y.id ? -1 : 1)));
+  return text(a) === text(b);
+}
 
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 
@@ -82,10 +117,14 @@ export class MailEngine {
   readonly #threads = new Map<string, Thread>();
   readonly #adapters = new Map<string, MailAdapter>();
   readonly #syncStates = new Map<string, SyncState>();
-  readonly #flushing = new Set<string>();
+  readonly #flushes = new Map<string, Promise<void>>();
+  readonly #turns = new Map<string, Promise<unknown>>();
+  /** Messages that were renumbered since the app started, old id to new id. Undo needs them. */
+  readonly #newIds = new Map<string, string>();
   readonly #listeners = new Set<(change: EngineChange) => void>();
   #threadList: readonly Thread[] = [];
   #lastEdit: Promise<unknown> = Promise.resolve();
+  #cleaning: Promise<void> = Promise.resolve();
   #lastStamp = 0;
 
   private constructor(options: EngineOptions) {
@@ -102,28 +141,36 @@ export class MailEngine {
 
   static async open(options: EngineOptions): Promise<MailEngine> {
     const engine = new MailEngine(options);
-    await engine.#read();
+    const leftovers = await engine.#read();
     await engine.outbox.recover();
+    // The app was closed while an account was being removed.
+    if (leftovers.length > 0) engine.#cleanUp(leftovers);
     return engine;
   }
 
   /** Reads everything again, for example after another tab changed it. */
   reload(): Promise<void> {
-    return this.#exclusive(() => this.#read());
+    return this.#exclusive(async () => void (await this.#read()));
   }
 
-  async #read(): Promise<void> {
+  /** Returns the threads of accounts that no longer exist. Nobody else gets to see them. */
+  async #read(): Promise<Thread[]> {
     const [accounts, folders, threads] = await Promise.all([
       this.store.accounts.all(),
       this.store.folders.all(),
       this.store.threads.all(),
     ]);
     this.#accounts = new Map(accounts.map((account) => [account.id, account]));
-    this.#folders = new Map(folders.map((folder) => [folder.id, folder]));
+    const isKnown = ({ accountId }: { accountId: string }) => this.#accounts.has(accountId);
+    this.#folders = new Map(folders.filter(isKnown).map((folder) => [folder.id, folder]));
+    this.#threadList = threads.filter(isKnown);
     this.#threads.clear();
-    for (const thread of threads) this.#threads.set(thread.id, thread);
-    this.#threadList = threads;
+    for (const thread of this.#threadList) this.#threads.set(thread.id, thread);
+    for (const byAccount of [this.#adapters, this.#syncStates, this.#turns]) {
+      for (const id of byAccount.keys()) if (!this.#accounts.has(id)) byAccount.delete(id);
+    }
     this.#emit([...COLLECTION_NAMES, 'settings'], [], [], true);
+    return threads.filter((thread) => !isKnown(thread));
   }
 
   subscribe(listener: (change: EngineChange) => void): () => void {
@@ -157,7 +204,7 @@ export class MailEngine {
   }
 
   attachment(message: Message, attachment: Attachment): Promise<string> {
-    return this.#adapter(message.accountId).fetchAttachment(message, attachment);
+    return this.#adapter(message.accountId).fetchAttachment(message.id, attachment);
   }
 
   /** Applies an action to whole threads and returns the function that takes it back. */
@@ -181,9 +228,9 @@ export class MailEngine {
   /** Puts messages back as they were. Mail that arrived in the meantime stays. */
   #undo(before: readonly Message[], oldThreads: readonly Thread[]): Promise<void> {
     return this.#exclusive(async () => {
-      const old = new Map(before.map((message) => [message.id, message]));
+      const old = new Map(before.map((message) => [this.#currentId(message.id), message]));
       const current = await this.store.messagesInThreads(oldThreads.map((thread) => thread.id));
-      const restored = current.map((message) => old.get(message.id) ?? message);
+      const restored = current.map((message) => ({ ...(old.get(message.id) ?? message), id: message.id }));
       const groups = groupByThread(restored);
       const threads = oldThreads.flatMap((thread) => {
         const messages = groups.get(thread.id);
@@ -222,13 +269,21 @@ export class MailEngine {
   }
 
   async save<Name extends EditableName>(name: Name, items: readonly StoredTypes[Name][]): Promise<void> {
+    if (name === 'accounts') return this.#saveAccounts(items as readonly Account[]);
     const collections: Collections = this.store;
     await collections[name].put(items);
-    if (name === 'accounts') {
-      const saved = (items as readonly Account[]).map((account) => [account.id, account] as const);
-      this.#accounts = new Map([...this.#accounts, ...saved]);
-    }
     this.#emit([name]);
+  }
+
+  #saveAccounts(accounts: readonly Account[]): Promise<void> {
+    return this.#exclusive(async () => {
+      // An account that comes back must not run into its own removal.
+      await this.#cleaning;
+      await this.store.accounts.put(accounts);
+      const saved = accounts.map((account) => [account.id, account] as const);
+      this.#accounts = new Map([...this.#accounts, ...saved]);
+      this.#emit(['accounts']);
+    });
   }
 
   async remove(name: Exclude<EditableName, 'accounts'>, ids: readonly string[]): Promise<void> {
@@ -236,28 +291,47 @@ export class MailEngine {
     this.#emit([name]);
   }
 
-  /** Deletes the account's local copy. Mail on the provider's side is not touched. */
-  removeAccount(accountId: string): Promise<void> {
-    return this.#exclusive(async () => {
-      const own = (item: { accountId: string }) => item.accountId === accountId;
-      const ids = (items: readonly { id: string; accountId: string }[]) =>
-        items.filter(own).map((item) => item.id);
-      const threadIds = ids(this.#threadList);
-      const messages = await this.store.messagesInThreads(threadIds);
-      const outbox = (await this.store.outbox.all()).filter((item) => own(item.draft));
-      await this.store.messages.remove(messages.map((message) => message.id));
-      await this.store.labels.remove(ids(await this.store.labels.all()));
-      await this.store.pending.remove(ids(await this.store.pending.all()));
-      await this.store.drafts.remove(ids(await this.store.drafts.all()));
-      await this.store.outbox.remove(outbox.map((item) => item.id));
-      await this.store.folders.remove(ids([...this.#folders.values()]));
-      await this.store.accounts.remove([accountId]);
-      await this.store.setSetting(cursorKey(accountId), null);
-      await this.#saveThreads([], threadIds);
-      this.#adapters.delete(accountId);
-      this.#syncStates.delete(accountId);
-      await this.#read();
+  /**
+   * Deletes the local copy of these accounts. Mail on the provider's side is not touched. The accounts themselves
+   * go first, so the screen doesn't wait for thousands of messages, and so `open` can tell what is left over if the
+   * app is closed before the end.
+   */
+  async removeAccounts(accountIds: readonly string[]): Promise<void> {
+    await this.#exclusive(async () => {
+      await this.store.accounts.remove(accountIds);
+      this.#cleanUp(await this.#read());
     });
+    await this.#cleaning;
+  }
+
+  /** Runs beside everything else, since nobody can see this mail anymore. If it fails, the next start tries again. */
+  #cleanUp(leftovers: readonly Thread[]): void {
+    this.#cleaning = this.#cleaning.then(() => this.#deleteLeftovers(leftovers)).catch(() => undefined);
+  }
+
+  /** Deletes everything that accounts have left behind. The threads go last, because they lead to the messages. */
+  async #deleteLeftovers(threads: readonly Thread[]): Promise<void> {
+    const threadIds = threads.map(({ id }) => id);
+    // An account that comes back has to load its old mail again.
+    for (const id of new Set(threads.map(({ accountId }) => accountId))) {
+      await this.store.setSetting(progressKey(id), null);
+    }
+    for (const name of ['folders', 'labels', 'drafts', 'pending', 'outbox'] as const) {
+      const items = await this.store[name].all();
+      // Another tab may have just added an account. That is saved before anything in it, so it has to be read last.
+      const accounts = new Set((await this.store.accounts.all()).map(({ id }) => id));
+      const accountIdOf = (item: (typeof items)[number]) =>
+        'draft' in item ? item.draft.accountId : item.accountId;
+      const orphans = items.filter((item) => !accounts.has(accountIdOf(item)));
+      await this.store[name].remove(orphans.map(({ id }) => id));
+    }
+    this.#emit(COLLECTION_NAMES, threadIds);
+    // In small steps, so that other reads and edits get through in between.
+    for (let start = 0; start < threadIds.length; start += 500) {
+      const some = threadIds.slice(start, start + 500);
+      await this.store.removeMessagesInThreads(some);
+      await this.store.threads.remove(some);
+    }
   }
 
   async getSetting(key: string): Promise<unknown> {
@@ -271,77 +345,131 @@ export class MailEngine {
 
   /** Sends waiting edits, then pulls everything that is new. Problems end up in `syncState`. */
   async sync(accountId: string): Promise<void> {
-    if (this.syncState(accountId).status === 'syncing') return;
-    this.#setSyncState(accountId, { status: 'syncing', error: null });
+    if (!this.#accounts.has(accountId) || this.syncState(accountId).status === 'syncing') return;
+    const adapter = this.#adapter(accountId);
+    // The last problem stands until this attempt has worked, or it would blink away every minute.
+    this.#setSyncState(accountId, { ...this.syncState(accountId), status: 'syncing' });
+    let result = IDLE;
     try {
-      await this.#flush(accountId);
-      const adapter = this.#adapter(accountId);
-      let cursor =
-        z
-          .string()
-          .nullish()
-          .parse(await this.store.getSetting(cursorKey(accountId))) ?? null;
-      const firstSync = cursor === null;
-      let more = true;
-      while (more) {
-        const page = await adapter.sync(cursor);
-        await this.ingest(accountId, page, { quiet: firstSync });
-        ({ cursor, more } = page);
-        await this.store.setSetting(cursorKey(accountId), cursor);
-      }
-      this.#setSyncState(accountId, { status: 'idle', error: null });
+      // An edit the provider won't take is no reason to stop fetching mail.
+      const [flushed] = await Promise.allSettled([this.#flush(accountId)]);
+      await this.#pull(accountId, adapter);
+      if (flushed.status === 'rejected') throw flushed.reason;
     } catch (error) {
-      this.#setSyncState(accountId, { status: 'failed', error: reasonOf(error) });
+      const needsSignIn = error instanceof SignInNeededError;
+      result = { status: 'failed', error: reasonOf(error), needsSignIn };
+    }
+    if (this.#isInUse(accountId, adapter)) this.#setSyncState(accountId, result);
+  }
+
+  /** False once the account was removed, also when it has been added again since. */
+  #isInUse(accountId: string, adapter: MailAdapter): boolean {
+    return this.#adapters.get(accountId) === adapter;
+  }
+
+  async #pull(accountId: string, adapter: MailAdapter): Promise<void> {
+    const key = progressKey(accountId);
+    const saved = ProgressSchema.safeParse(await this.store.getSetting(key)).data;
+    const since = saved?.since ?? this.#now();
+    let rebuilding = saved?.rebuilding ?? false;
+    // What a rebuild has seen is not saved, so one that was cut short starts over.
+    let cursor = saved && !rebuilding ? saved.cursor : null;
+    const seen = new Set<string>();
+    let hasRestarted = false;
+
+    for (;;) {
+      const page = await this.#inTurn(accountId, async () => {
+        try {
+          const news = await adapter.sync(cursor);
+          await this.ingest(accountId, news, { since });
+          return news;
+        } catch (error) {
+          if (error instanceof SyncExpiredError && cursor !== null && !hasRestarted) return null;
+          throw error;
+        }
+      });
+      if (!page) {
+        hasRestarted = true;
+        cursor = null;
+        rebuilding = true;
+        seen.clear();
+        continue;
+      }
+      ({ cursor } = page);
+      if (rebuilding) {
+        for (const { id } of page.messages) seen.add(id);
+        if (!page.more) await this.#forgetUnseen(accountId, seen);
+        rebuilding = page.more;
+      }
+      if (!this.#isInUse(accountId, adapter)) return;
+      await this.store.setSetting(key, { cursor, since, rebuilding } satisfies Progress);
+      if (!page.more) return;
     }
   }
 
-  /** Stores mail from a provider and rebuilds the threads it touches. */
-  ingest(
-    accountId: string,
-    page: Pick<SyncPage, 'messages' | 'removedMessageIds' | 'folders' | 'labels'>,
-    { quiet = false } = {},
-  ): Promise<void> {
+  /** Removes what the provider no longer has, once everything has been fetched again. */
+  async #forgetUnseen(accountId: string, seen: ReadonlySet<string>): Promise<void> {
+    const threadIds = this.#threadList.filter((thread) => thread.accountId === accountId).map(({ id }) => id);
+    const removed: { id: string; folderId: null }[] = [];
+    for (let start = 0; start < threadIds.length; start += 200) {
+      for (const { id } of await this.store.messagesInThreads(threadIds.slice(start, start + 200))) {
+        if (!seen.has(id)) removed.push({ id, folderId: null });
+      }
+    }
+    await this.ingest(accountId, { messages: [], removed });
+  }
+
+  /** Stores news from a provider and rebuilds the threads it touches. Mail from before `since` isn't announced. */
+  ingest(accountId: string, news: News, { since = 0 } = {}): Promise<void> {
     return this.#exclusive(async () => {
       const account = this.#account(accountId);
-      const kinds = new Set<ChangeKind>(['threads', 'messages']);
-      if (page.folders) {
-        const gone = [...this.#folders.values()].filter(
-          (folder) => folder.accountId === accountId && !page.folders?.some(({ id }) => id === folder.id),
-        );
-        await this.store.folders.remove(gone.map((folder) => folder.id));
-        await this.store.folders.put(page.folders);
-        const kept = [...this.#folders.values()].filter((folder) => folder.accountId !== accountId);
-        this.#folders = new Map([...kept, ...page.folders].map((folder) => [folder.id, folder]));
-        kinds.add('folders');
+      const kinds = new Set<ChangeKind>();
+      const removed = new Map((news.removed ?? []).map(({ id, folderId }) => [id, folderId]));
+      if (news.folders) {
+        const lost = await this.#replaceFolders(accountId, news.folders);
+        if (lost) kinds.add('folders');
+        for (const { id, folderId } of lost ?? []) removed.set(id, folderId);
       }
-      if (page.labels) {
-        const gone = (await this.store.labels.all()).filter(
-          (label) => label.accountId === accountId && !page.labels?.some(({ id }) => id === label.id),
-        );
-        await this.store.labels.remove(gone.map((label) => label.id));
-        await this.store.labels.put(page.labels);
-        kinds.add('labels');
-      }
+      if (news.labels && (await this.#replaceLabels(accountId, news.labels))) kinds.add('labels');
 
-      const removed = await Promise.all(page.removedMessageIds.map((id) => this.store.messages.get(id)));
-      const threadIds = [
-        ...new Set(
-          [...page.messages, ...removed.filter((message) => message !== undefined)].map((m) => m.threadId),
-        ),
-      ];
+      const waiting = (await this.store.pending.all())
+        .filter((item) => item.accountId === accountId)
+        .sort((a, b) => a.createdAt - b.createdAt);
+      /** The provider hasn't heard about the waiting edits, so its copy is behind ours. */
+      const catchUp = (message: Message) =>
+        waiting.reduce((copy, { change }) => replayEdit(copy, change, account, this.#folders), message);
+      const fresh = news.messages.map(catchUp);
+
+      const edits = news.edits ?? [];
+      const affected = new Set([...removed.keys(), ...edits.flatMap(({ messageIds }) => messageIds)]);
+      for (const { id } of fresh) affected.delete(id);
+      const stored = await this.#messagesWithIds(affected);
+      const isGone = ({ id, folderId }: Message) => {
+        const from = removed.get(id);
+        return from === null || from === folderId;
+      };
+      const gone = stored.filter(isGone);
+      const edited = stored
+        .filter((message) => !isGone(message))
+        .map((message) =>
+          catchUp(edits.reduce((copy, edit) => replayEdit(copy, edit, account, this.#folders), message)),
+        );
+
+      const threadIds = [...new Set([...fresh, ...edited, ...gone].map((message) => message.threadId))];
       const known = new Map(
         (await this.store.messagesInThreads(threadIds)).map((message) => [message.id, message]),
       );
-      const arrived = page.messages.filter(
+      const arrived = fresh.filter(
         (message) =>
           !known.has(message.id) &&
           !message.read &&
+          message.sentAt >= since &&
           this.#folders.get(message.folderId)?.role === 'inbox' &&
           message.from.email.toLowerCase() !== account.email.toLowerCase(),
       );
       const woken = new Set(arrived.map((message) => message.threadId));
-      for (const message of page.messages) known.set(message.id, message);
-      for (const id of page.removedMessageIds) known.delete(id);
+      for (const message of [...fresh, ...edited]) known.set(message.id, message);
+      for (const { id } of gone) known.delete(id);
 
       const groups = groupByThread([...known.values()]);
       const threads = [...groups].map(([id, messages]) => {
@@ -353,14 +481,46 @@ export class MailEngine {
           previous && woken.has(id) ? { ...previous, snoozedUntil: null } : previous,
         );
       });
-      await this.store.messages.put(page.messages);
-      await this.store.messages.remove(page.removedMessageIds);
+      await this.store.messages.put([...fresh, ...edited]);
+      await this.store.messages.remove(gone.map(({ id }) => id));
       await this.#saveThreads(
         threads,
         threadIds.filter((id) => !groups.has(id)),
       );
-      this.#emit(kinds, threadIds, quiet ? [] : arrived);
+      if (threadIds.length > 0) kinds.add('threads').add('messages');
+      if (kinds.size > 0) this.#emit(kinds, threadIds, arrived);
     });
+  }
+
+  /** Returns the messages of folders that no longer exist, or null when the list is the one we have. */
+  async #replaceFolders(accountId: string, folders: readonly Folder[]): Promise<Message[] | null> {
+    const own = [...this.#folders.values()].filter((folder) => folder.accountId === accountId);
+    if (isSameList(own, folders)) return null;
+    const kept = new Set(folders.map(({ id }) => id));
+    const gone = new Set(own.map(({ id }) => id).filter((id) => !kept.has(id)));
+    await this.store.folders.remove([...gone]);
+    await this.store.folders.put(folders);
+    const others = [...this.#folders.values()].filter((folder) => folder.accountId !== accountId);
+    this.#folders = new Map([...others, ...folders].map((folder) => [folder.id, folder]));
+
+    const threads = this.#threadList.filter(({ folderIds }) => folderIds.some((id) => gone.has(id)));
+    const messages = await this.store.messagesInThreads(threads.map(({ id }) => id));
+    return messages.filter(({ folderId }) => gone.has(folderId));
+  }
+
+  /** Returns whether anything changed. */
+  async #replaceLabels(accountId: string, labels: readonly Label[]): Promise<boolean> {
+    const own = (await this.store.labels.all()).filter((label) => label.accountId === accountId);
+    if (isSameList(own, labels)) return false;
+    const kept = new Set(labels.map(({ id }) => id));
+    await this.store.labels.remove(own.map(({ id }) => id).filter((id) => !kept.has(id)));
+    await this.store.labels.put(labels);
+    return true;
+  }
+
+  async #messagesWithIds(ids: Iterable<string>): Promise<Message[]> {
+    const found = await Promise.all([...ids].map((id) => this.store.messages.get(id)));
+    return found.filter((message) => message !== undefined);
   }
 
   /** Call about once a second. Sends mail that is due and brings back snoozed threads. */
@@ -386,9 +546,6 @@ export class MailEngine {
     const html = draft.html + (draft.quote ?? '');
     const account = this.#accounts.get(draft.accountId);
     if (!account) throw new Error('The account this was written from has been removed.');
-    const original = draft.replyToMessageId
-      ? await this.store.messages.get(draft.replyToMessageId)
-      : undefined;
     // An image that was inserted and then deleted from the text is still in the list.
     const used = draft.attachments.filter(
       ({ contentId }) => contentId === null || html.includes(`cid:${contentId}`),
@@ -411,38 +568,92 @@ export class MailEngine {
       text: htmlToText(html),
       attachments,
       threadId: draft.threadId,
-      inReplyTo: original?.messageId ?? null,
-      references: original
-        ? [...original.references, ...(original.messageId ? [original.messageId] : [])]
-        : [],
+      inReplyTo: draft.inReplyTo,
+      references: draft.references,
     });
     const sent = await this.#adapter(account.id).send(outgoing);
-    await this.ingest(account.id, { messages: [sent], removedMessageIds: [] });
-    await this.store.blobs.remove(draft.attachments.map((file) => file.id));
+    try {
+      await this.ingest(account.id, { messages: [sent] });
+      await this.store.blobs.remove(draft.attachments.map((file) => file.id));
+    } catch {
+      // It has left, so this must not look like a failure. The next sync brings the copy.
+    }
   }
 
-  async #flush(accountId: string): Promise<void> {
-    if (this.#flushing.has(accountId)) return;
-    this.#flushing.add(accountId);
+  /** Sends the waiting edits one by one. While that is going on, every caller gets the same promise. */
+  #flush(accountId: string): Promise<void> {
+    const running = this.#flushes.get(accountId);
+    if (running) return running;
+    const sendAll = async () => {
+      while (await this.#inTurn(accountId, () => this.#sendNextChange(accountId)));
+    };
+    const flush = sendAll().finally(() => this.#flushes.delete(accountId));
+    this.#flushes.set(accountId, flush);
+    return flush;
+  }
+
+  /** Returns false when nothing is waiting. */
+  async #sendNextChange(accountId: string): Promise<boolean> {
+    const waiting = (await this.store.pending.all()).filter((item) => item.accountId === accountId);
+    const next = waiting.sort((a, b) => a.createdAt - b.createdAt)[0];
+    if (!next) return false;
     try {
-      for (;;) {
-        const waiting = (await this.store.pending.all()).filter((item) => item.accountId === accountId);
-        const next = waiting.sort((a, b) => a.createdAt - b.createdAt)[0];
-        if (!next) return;
-        try {
-          await this.#adapter(accountId).apply(next.change);
-        } catch (error) {
-          const attempts = next.attempts + 1;
-          if (!(error instanceof ChangeRejectedError) && attempts < MAX_ATTEMPTS) {
-            await this.store.pending.put([{ ...next, attempts }]);
-            throw error;
-          }
-        }
-        await this.store.pending.remove([next.id]);
+      await this.#renumber(await this.#adapter(accountId).apply(next.change));
+      await this.store.pending.remove([next.id]);
+    } catch (error) {
+      if (error instanceof UnreachableError || error instanceof SignInNeededError) throw error;
+      const attempts = next.attempts + 1;
+      if (!(error instanceof ChangeRejectedError) && attempts < MAX_ATTEMPTS) {
+        await this.store.pending.put([{ ...next, attempts }]);
+        throw error;
       }
-    } finally {
-      this.#flushing.delete(accountId);
+      // The provider kept its version, so ours has to follow.
+      await this.store.pending.remove([next.id]);
+      await this.ingest(accountId, { messages: [], edits: [reverseEdit(next.change)] });
     }
+    return true;
+  }
+
+  /** Follows messages that got a new id from the provider. */
+  #renumber(newIds: Readonly<Record<string, string>>): Promise<void> {
+    if (Object.keys(newIds).length === 0) return Promise.resolve();
+    return this.#exclusive(async () => {
+      for (const [from, to] of Object.entries(newIds)) this.#newIds.set(from, to);
+      const moved = await this.#messagesWithIds(Object.keys(newIds));
+      await this.store.messages.put(
+        moved.map((message) => ({ ...message, id: this.#currentId(message.id) })),
+      );
+      await this.store.messages.remove(moved.map(({ id }) => id));
+
+      const waiting = (await this.store.pending.all()).filter(({ change }) =>
+        change.messageIds.some((id) => id in newIds),
+      );
+      await this.store.pending.put(
+        waiting.map((item) => ({
+          ...item,
+          change: { ...item.change, messageIds: item.change.messageIds.map((id) => this.#currentId(id)) },
+        })),
+      );
+      this.#emit(['messages'], [...new Set(moved.map(({ threadId }) => threadId))]);
+    });
+  }
+
+  #currentId(id: string): string {
+    const next = this.#newIds.get(id);
+    return next === undefined ? id : this.#currentId(next);
+  }
+
+  /**
+   * Lets an account read a page or send an edit, never both at once. A page that was read before an edit is then
+   * always stored before the edit stops waiting, so `ingest` can put the edit back on top.
+   */
+  #inTurn<T>(accountId: string, job: () => Promise<T>): Promise<T> {
+    const run = (this.#turns.get(accountId) ?? Promise.resolve()).then(job);
+    this.#turns.set(
+      accountId,
+      run.catch(() => undefined),
+    );
+    return run;
   }
 
   /** Runs edits one after another, so two of them never work from the same old copy. */
@@ -495,6 +706,6 @@ export class MailEngine {
   }
 }
 
-function cursorKey(accountId: string): string {
-  return `sync.cursor.${accountId}`;
+function progressKey(accountId: string): string {
+  return `sync.${accountId}`;
 }

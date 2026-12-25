@@ -1,11 +1,12 @@
 import { isInInbox, type Account, type FolderMap, type Label, type Thread } from '@relaymail/mail-core';
 import { Archive, Clock, FolderInput, Inbox, MailOpen, SearchX, Tag, Trash2, X } from 'lucide-react';
 import { useMemo } from 'react';
-import { useAccounts, useFolders, useLabels, useThreads } from '../app/queries';
+import { useAccounts, useFolders, useIsFilling, useLabels, useThreads } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { useVisibleThreads } from '../app/visible-threads';
 import { keysOf } from '../commands/commands';
 import { EmptyState } from '../components/empty-state';
+import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
 import { Segmented } from '../components/ui/segmented';
 import { CATEGORY_NAMES, plural } from '../lib/format';
@@ -33,7 +34,7 @@ function titleOf(
 ): string {
   switch (view.kind) {
     case 'inbox':
-      return (view.accountId && accounts.get(view.accountId)?.name) || 'Inbox';
+      return (view.accountId && accounts.get(view.accountId)?.email) || 'Inbox';
     case 'folder':
       return folders.get(view.folderId)?.name ?? 'Folder';
     case 'label':
@@ -116,6 +117,27 @@ function InboxTabs({ view }: { view: Extract<AppView, { kind: 'inbox' }> }) {
   );
 }
 
+function EmptyList({ view }: { view: AppView }) {
+  const { actions } = useRuntime();
+  const splitInbox = useSettings((settings) => settings.splitInbox);
+  const isFilling = useIsFilling(view.kind === 'inbox' ? view.accountId : null);
+  const hasOther = view.kind === 'inbox' && view.tab === 'focused' && splitInbox;
+  if (useAccounts().size === 0) {
+    return (
+      <EmptyState icon={Inbox} title="No account yet">
+        <Button size="sm" variant="outline" className="mt-1.5" onClick={actions.showAccounts}>
+          Add an account
+        </Button>
+      </EmptyState>
+    );
+  }
+  return (
+    <EmptyState icon={Inbox} title={isFilling ? 'Your mail is on its way…' : 'Nothing here'}>
+      {hasOther && !isFilling ? 'Less urgent mail is under Other.' : null}
+    </EmptyState>
+  );
+}
+
 export function ListPane({ wide }: { wide: boolean }) {
   const view = useUi((ui) => ui.view);
   const searchText = useUi((ui) => ui.searchText);
@@ -140,15 +162,7 @@ export function ListPane({ wide }: { wide: boolean }) {
         {indexing ? 'Older mail is still being prepared for search.' : 'Try fewer words, or a name.'}
       </EmptyState>
     );
-  } else {
-    content = (
-      <EmptyState icon={Inbox} title="Nothing here">
-        {view.kind === 'inbox' && view.tab === 'focused' && splitInbox
-          ? 'Less urgent mail is under Other.'
-          : null}
-      </EmptyState>
-    );
-  }
+  } else content = <EmptyList view={view} />;
 
   return (
     <section aria-label="Messages" className="flex h-full min-w-0 flex-col">

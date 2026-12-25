@@ -142,6 +142,7 @@ export function createMailActions({ engine, search, queries }: Services) {
     open,
     /** Opens a conversation from somewhere else in the app, in a list that has it. */
     reveal(id: string) {
+      if (!engine.thread(id)) return void toast('That conversation is no longer here.');
       if (!currentThreads(engine).some((thread) => thread.id === id)) go({ kind: 'all' });
       open(id);
     },

@@ -1,3 +1,4 @@
+import { sentCopy } from '../adapters/incoming';
 import type { MailAdapter } from '../adapters/types';
 import type { Account, Address, Message, StoredBlob } from '../schemas';
 import type { Collection } from '../store/types';
@@ -36,13 +37,13 @@ const ARRIVALS: readonly { from: Address; subject: string; text: string }[] = [
 /** A provider that lives in memory. It pages, sends and stores files the way a real one does. */
 export function createDemoAdapter(
   account: Account,
-  { mailbox, files }: { mailbox: () => DemoMailbox; files: Collection<StoredBlob> },
+  { mailbox, files: blobs }: { mailbox: () => DemoMailbox; files: Collection<StoredBlob> },
 ): MailAdapter {
   const own = (item: { accountId: string }) => item.accountId === account.id;
   return {
     sync(cursor) {
       if (cursor === DONE)
-        return Promise.resolve({ messages: [], removedMessageIds: [], cursor, more: false });
+        return Promise.resolve({ messages: [], removed: [], edits: [], cursor, more: false });
       const start = Number(cursor ?? 0);
       const end = start === 0 ? FIRST_PAGE : start + NEXT_PAGES;
       const { folders, labels, threads } = mailbox();
@@ -51,46 +52,31 @@ export function createDemoAdapter(
       return Promise.resolve({
         ...(start === 0 ? { folders: folders.filter(own), labels: labels.filter(own) } : {}),
         messages: ownThreads.slice(start, end).flat(),
-        removedMessageIds: [],
+        removed: [],
+        edits: [],
         cursor: more ? String(end) : DONE,
         more,
       });
     },
-    apply: () => Promise.resolve(),
+    apply: () => Promise.resolve({}),
     async send(mail) {
-      const attachments = mail.attachments.map(({ name, mimeType, contentId, base64 }, index) => ({
-        id: `${mail.id}-${index}`,
-        name,
-        mimeType,
-        contentId,
-        size: Math.floor((base64.length * 3) / 4),
-      }));
-      await files.put(mail.attachments.map(({ base64 }, index) => ({ id: `${mail.id}-${index}`, base64 })));
-      return {
-        id: `sent-${mail.id}`,
+      const id = `sent-${mail.id}`;
+      const files = mail.attachments.map(({ base64 }, index) => ({ id: `${mail.id}-${index}`, base64 }));
+      await blobs.put(files);
+      const own = {
+        id,
         accountId: account.id,
-        threadId: mail.threadId ?? `sent-${mail.id}`,
+        threadId: mail.threadId ?? id,
         folderId: `${account.id}/sent`,
-        labelIds: [],
-        from: mail.from,
-        replyTo: [],
-        to: mail.to,
-        cc: mail.cc,
-        bcc: mail.bcc,
-        subject: mail.subject,
-        text: mail.text,
-        html: mail.html,
-        sentAt: Date.now(),
-        read: true,
-        starred: false,
-        attachments,
-        messageId: `<${mail.id}@harborline.example>`,
-        references: mail.references,
-        bulk: false,
       };
+      return sentCopy(
+        mail,
+        { ...own, sentAt: Date.now() },
+        files.map((file) => file.id),
+      );
     },
-    fetchAttachment: async (_message, attachment) =>
-      (await files.get(attachment.id))?.base64 ?? demoFile(attachment),
+    fetchAttachment: async (_messageId, attachment) =>
+      (await blobs.get(attachment.id))?.base64 ?? demoFile(attachment),
   };
 }
 

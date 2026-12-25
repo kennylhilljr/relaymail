@@ -1,4 +1,6 @@
 export * from './actions';
+export * from './adapters/remote';
+export * from './adapters/server-host';
 export * from './adapters/types';
 export * from './address';
 export * from './classify';
@@ -6,6 +8,7 @@ export * from './demo/demo-adapter';
 export * from './demo/mailbox';
 export * from './engine';
 export * from './id';
+export * from './imap-presets';
 export * from './outbox';
 export * from './schemas';
 export * from './search/query';

@@ -10,6 +10,7 @@
     "typecheck": { "dependsOn": ["^cache-inputs"] },
     "lint": { "dependsOn": ["^cache-inputs"] },
     "test": { "dependsOn": ["^cache-inputs"] },
-    "dev": { "cache": false, "persistent": true }
+    // Settings may also come from the shell. Turbo hides every variable that isn't named here.
+    "dev": { "cache": false, "persistent": true, "passThroughEnv": ["RELAYMAIL_*"] }
   }
 }
