@@ -2,6 +2,7 @@ import { displayName, type Message } from '@relaymail/mail-core';
 import { useQuery } from '@tanstack/react-query';
 import { ImageOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useFolders } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { isImage } from '../lib/files';
 import { cleanMailHtml, frameDocument } from '../lib/mail-html';
@@ -32,11 +33,13 @@ function useInlineImages(message: Message): ReadonlyMap<string, string> | undefi
 export function HtmlBody({ message, html }: { message: Message; html: string }) {
   const isDark = useIsDark();
   const sender = message.from.email.toLowerCase();
+  // Anyone can write a trusted address into the From line. The provider moves most of those messages to Spam.
+  const isSpam = useFolders().get(message.folderId)?.role === 'spam';
   const isTrusted = useSettings(
     ({ remoteImages, trustedSenders }) => remoteImages === 'show' || trustedSenders.includes(sender),
   );
   const [isAllowed, setIsAllowed] = useState(false);
-  const showRemote = isTrusted || isAllowed;
+  const showRemote = isAllowed || (isTrusted && !isSpam);
   const inlineImages = useInlineImages(message);
   const mail = useMemo(
     () => inlineImages && cleanMailHtml(html, { showRemote, inlineImages }),
@@ -65,9 +68,11 @@ export function HtmlBody({ message, html }: { message: Message; html: string }) 
           >
             Show pictures
           </button>
-          <button type="button" className="font-medium text-link hover:underline" onClick={alwaysShow}>
-            Always show from {message.from.email}
-          </button>
+          {!isSpam && (
+            <button type="button" className="font-medium text-link hover:underline" onClick={alwaysShow}>
+              Always show from {message.from.email}
+            </button>
+          )}
         </div>
       )}
       <MailFrame

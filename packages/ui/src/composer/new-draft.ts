@@ -33,13 +33,16 @@ export function blankDraft(account: Account, fields: Partial<Draft> = {}): Draft
   };
 }
 
+/** For addresses that a stranger chose. The composer shows a name in place of the address, and it could be any name. */
+const withoutName = ({ email }: Address): Address => ({ name: '', email });
+
 /** What a mailto link asks for. A plus sign in it is a plus sign, although URLSearchParams reads a space. */
 export function mailtoDraft(link: URL, account: Account): Draft {
   const params = new URLSearchParams(link.search.replaceAll('+', '%2B'));
   const fields = new Map([...params].map(([name, value]) => [name.toLowerCase(), value]));
   const draft = blankDraft(account, {
-    to: parseAddressList(decode(link.pathname)).valid,
-    cc: parseAddressList(fields.get('cc') ?? '').valid,
+    to: parseAddressList(decode(link.pathname)).valid.map(withoutName),
+    cc: parseAddressList(fields.get('cc') ?? '').valid.map(withoutName),
     subject: fields.get('subject') ?? '',
   });
   const body = fields.get('body');
@@ -63,6 +66,12 @@ function pick(addresses: readonly Address[], excluded: readonly Address[]): Addr
   });
 }
 
+/** Who gets the answer. The sender can have it go to somebody else, which the plain address makes easy to see. */
+function answerTo({ from, replyTo }: Message): Address[] {
+  if (replyTo.length === 0) return [from];
+  return replyTo.map((address) => (keyOf(address) === keyOf(from) ? from : withoutName(address)));
+}
+
 const contentOf = ({ html, text }: Message) => (html === null ? textToHtml(text) : quotableHtml(html));
 const asLines = (lines: readonly string[]) => `<p>${lines.map(escapeHtml).join('<br>')}</p>`;
 
@@ -70,7 +79,7 @@ export function replyDraft(kind: 'reply' | 'reply-all', message: Message, accoun
   const me: Address = { name: account.name, email: account.email };
   // Answering your own message means writing to the same people again.
   const fromMe = keyOf(message.from) === keyOf(me);
-  const sender = fromMe ? message.to : message.replyTo.length > 0 ? message.replyTo : [message.from];
+  const sender = fromMe ? message.to : answerTo(message);
   const all = kind === 'reply-all';
   const to = pick(all ? [...sender, ...message.to] : sender, all ? [me] : []);
   const intro = `On ${formatFull(message.sentAt)}, ${formatAddress(message.from)} wrote:`;

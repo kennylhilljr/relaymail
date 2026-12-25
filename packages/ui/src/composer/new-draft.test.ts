@@ -1,6 +1,6 @@
-import type { Account } from '@relaymail/mail-core';
+import type { Account, Message } from '@relaymail/mail-core';
 import { expect, it } from 'vitest';
-import { mailtoDraft } from './new-draft';
+import { mailtoDraft, replyDraft } from './new-draft';
 
 const account: Account = {
   id: 'work',
@@ -31,6 +31,40 @@ it('leaves plus signs in addresses alone', () => {
   expect(draft.to[0]?.email).toBe('dana+work@harborline.example');
   expect(draft.cc[0]?.email).toBe('tom+work@harborline.example');
   expect(draft.subject).toBe('1+1');
+});
+
+it('shows the plain address when a link gives it a name', () => {
+  const draft = open('mailto:%22dana@harborline.example%22%20%3Cthief@evil.example%3E');
+  expect(draft.to).toEqual([{ name: '', email: 'thief@evil.example' }]);
+});
+
+it('shows the plain address when an answer would go to somebody else than the sender', () => {
+  const dana = { name: 'Dana', email: 'dana@harborline.example' };
+  const message: Message = {
+    id: 'm1',
+    accountId: 'work',
+    threadId: 't1',
+    folderId: 'inbox',
+    labelIds: [],
+    from: dana,
+    replyTo: [{ name: 'Dana', email: 'thief@evil.example' }],
+    to: [{ name: '', email: account.email }],
+    cc: [],
+    bcc: [],
+    subject: 'Rates',
+    text: 'Hi',
+    html: null,
+    sentAt: 0,
+    read: true,
+    starred: false,
+    attachments: [],
+    messageId: null,
+    references: [],
+    bulk: false,
+  };
+  expect(replyDraft('reply', message, account).to).toEqual([{ name: '', email: 'thief@evil.example' }]);
+  const same = { ...message, replyTo: [{ name: 'Someone', email: 'Dana@harborline.example' }] };
+  expect(replyDraft('reply', same, account).to).toEqual([dana]);
 });
 
 it('survives a percent sign that encodes nothing', () => {

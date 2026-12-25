@@ -302,6 +302,17 @@ it('reads a message', async () => {
   expect(atob(await graph.adapter.fetchAttachment('ms-1/i1', pdf!))).toBe('%PDF');
 });
 
+it('cleans names and subjects, and shows only the beginning of a message that is too long', async () => {
+  const graph = fakeGraph();
+  // This character shows everything after it backwards, also the address beside the name.
+  const from = { emailAddress: { name: 'Dana\u{202e}', address: 'dana@example.com' } };
+  const body = { contentType: 'html', content: '<b>Rates</b>'.repeat(300_000) };
+  graph.deliver('F-inbox', message('i1', { from, subject: 'Rates\u{202e}', body }));
+  const { messages } = await graph.adapter.sync(null);
+  expect(messages[0]).toMatchObject({ from: { name: 'Dana', email: 'dana@example.com' }, subject: 'Rates' });
+  expect(messages[0]!.html!.length).toBeLessThan(2_100_000);
+});
+
 it('finds pictures even when Outlook refuses the short way to ask for them', async () => {
   const graph = fakeGraph();
   graph.deliver(

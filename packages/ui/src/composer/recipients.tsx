@@ -1,4 +1,10 @@
-import { formatAddress, parseAddressList, RecipientSchema, type Address } from '@relaymail/mail-core';
+import {
+  displayName,
+  formatAddress,
+  parseAddressList,
+  RecipientSchema,
+  type Address,
+} from '@relaymail/mail-core';
 import { X } from 'lucide-react';
 import { useId, useMemo, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useMyEmails, useThreads } from '../app/queries';
@@ -82,6 +88,7 @@ export function Recipients({ label, value, onChange, autoFocus = false, children
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
         {value.map((address) => {
           const isValid = RecipientSchema.safeParse(address).success;
+          const label = address.name ? displayName(address) : address.email;
           return (
             <span
               key={keyOf(address)}
@@ -91,10 +98,10 @@ export function Recipients({ label, value, onChange, autoFocus = false, children
                 !isValid && 'border-destructive bg-transparent text-destructive',
               )}
             >
-              <span className="truncate">{address.name || address.email}</span>
+              <span className="truncate">{label}</span>
               <button
                 type="button"
-                aria-label={`Remove ${address.name || address.email}`}
+                aria-label={`Remove ${label}`}
                 onClick={() => onChange(value.filter((other) => other !== address))}
                 className="grid size-4 shrink-0 place-items-center rounded-full hover:bg-accent"
               >

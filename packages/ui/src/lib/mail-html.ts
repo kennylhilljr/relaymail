@@ -1,4 +1,6 @@
+import { htmlToText, textToHtml } from '@relaymail/mail-core';
 import DOMPurify, { type Config } from 'dompurify';
+import { isTangled } from './tangled';
 
 /**
  * Message HTML comes from strangers. It is cleaned here and then shown in a frame that can't run scripts and
@@ -27,7 +29,11 @@ const PURIFY: Config = {
 
 const QUOTES = '.gmail_quote, .relaymail_quote, .moz-cite-prefix + blockquote, blockquote[type="cite"]';
 const DESIGNED = 'style, table, center, font, [style], [bgcolor], [background], [color]';
-const REMOTE_CSS = /url\(\s*['"]?\s*(?:https?:)?\/\//i;
+const REMOTE_CSS = /url\(\s*(?:['"]\s*)?(?:https?:)?\/\//i;
+
+const TANGLED_NOTICE =
+  '<p><em>Only the text of this message is shown, because its design could freeze RelayMail.</em></p>';
+const textOnly = (source: string) => textToHtml(htmlToText(source));
 
 export interface CleanMail {
   /** The head and body of the message, ready for `frameDocument`. */
@@ -69,8 +75,8 @@ export function decode(text: string): string {
 function foldQuote(body: HTMLElement): void {
   const quote = body.querySelector(QUOTES);
   if (!quote) return;
-  const written = (body.textContent ?? '').replace(quote.textContent ?? '', '').trim();
-  if (written === '') return;
+  const isAll = (body.textContent ?? '').trim() === (quote.textContent ?? '').trim();
+  if (isAll) return;
   const details = body.ownerDocument.createElement('details');
   const summary = body.ownerDocument.createElement('summary');
   summary.textContent = 'Earlier messages';
@@ -82,7 +88,8 @@ export function cleanMailHtml(
   source: string,
   options: { showRemote: boolean; inlineImages: ReadonlyMap<string, string> },
 ): CleanMail {
-  const root = DOMPurify.sanitize(source, { ...PURIFY, RETURN_DOM: true });
+  const html = isTangled(source) ? TANGLED_NOTICE + textOnly(source) : source;
+  const root = DOMPurify.sanitize(html, { ...PURIFY, RETURN_DOM: true });
   const body = root?.querySelector('body');
   if (!root || !body)
     return { styles: '', body: '<body></body>', plain: true, hasRemote: false, trackers: 0 };
@@ -134,16 +141,21 @@ export function cleanMailHtml(
   };
 }
 
-/** The original as it goes out under a reply: without its styles, and without pictures that only exist in it. */
+/**
+ * The original as it goes out under a reply: without its styles, without pictures that only exist in it, and
+ * without tracking pixels, which would report on the people who get the reply.
+ */
 export function quotableHtml(source: string): string {
-  const root = DOMPurify.sanitize(source, {
+  const root = DOMPurify.sanitize(isTangled(source) ? textOnly(source) : source, {
     ...PURIFY,
     WHOLE_DOCUMENT: false,
     RETURN_DOM: true,
     FORBID_TAGS: [...(PURIFY.FORBID_TAGS ?? []), 'style'],
   });
   if (!root) return '';
-  for (const image of root.querySelectorAll('img[src^="cid:" i]')) image.remove();
+  for (const image of root.querySelectorAll('img')) {
+    if (image.matches('[src^="cid:" i]') || isTracker(image)) image.remove();
+  }
   return root.innerHTML;
 }
 
@@ -160,10 +172,13 @@ blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid light-dar
 details > summary { width: fit-content; margin: 12px 0; cursor: default; color: light-dark(#5d5e67, #a6a7b1); }
 `;
 
+/** Asks the browser not to look up the servers behind links in advance, since that would tell the sender. */
+const NO_LOOKUPS = '<meta http-equiv="x-dns-prefetch-control" content="off">';
+
 export function frameDocument(mail: CleanMail, options: { dark: boolean; showRemote: boolean }): string {
   const images = options.showRemote ? "data: blob: 'self' https:" : 'data: blob:';
   const policy = `default-src 'none'; style-src 'unsafe-inline'; img-src ${images}`;
   // Designed mail expects a white page, also in dark mode.
   const scheme = options.dark && mail.plain ? 'dark' : 'light';
-  return `<!doctype html><html lang="en" style="color-scheme: ${scheme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><style>${FRAME_CSS}</style>${mail.styles}</head>${mail.body}</html>`;
+  return `<!doctype html><html lang="en" style="color-scheme: ${scheme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">${NO_LOOKUPS}<style>${FRAME_CSS}</style>${mail.styles}</head>${mail.body}</html>`;
 }

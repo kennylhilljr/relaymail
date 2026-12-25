@@ -37,8 +37,13 @@ function message(accountId: string, id: string, folder: string, fields: object) 
   };
 }
 
-/** What a new account finds in its mailbox: one message, in a folder that sits in the inbox. */
-function firstPage(accountId: string) {
+interface Letter {
+  folder: string;
+  fields: object;
+}
+
+/** What a new account finds in its mailbox: one message, and whatever else a test has put there. */
+function firstPage(accountId: string, letters: readonly Letter[]) {
   const folder = (id: string, name: string, parentId: string | null, role: string) => ({
     id: `${accountId}/${id}`,
     accountId,
@@ -52,6 +57,7 @@ function firstPage(accountId: string) {
       folder('trips', 'Trips', 'inbox', 'custom'),
       folder('archive', 'Archive', null, 'archive'),
       folder('sent', 'Sent', null, 'sent'),
+      folder('spam', 'Spam', null, 'spam'),
     ],
     labels: [],
     messages: [
@@ -62,6 +68,7 @@ function firstPage(accountId: string) {
         sentAt: Date.now() - 60_000,
         read: false,
       }),
+      ...letters.map(({ folder, fields }, index) => message(accountId, `letter-${index}`, folder, fields)),
     ],
     removed: [],
     edits: [],
@@ -78,6 +85,8 @@ export class FakeServer {
   isRunning = true;
   isSignedOut = false;
   accounts: object[] = [];
+  /** More mail for every account. The folder is one of those in `firstPage`. */
+  letters: Letter[] = [];
   added: unknown = null;
   /** Why the mail server refuses every change. */
   refusal: string | null = null;
@@ -121,6 +130,6 @@ export class FakeServer {
       await this.delivery;
       return json({ message: message(accountId, `sent-${this.sent.length}`, 'sent', { subject }) });
     }
-    return json(firstPage(accountId));
+    return json(firstPage(accountId, this.letters));
   }
 }

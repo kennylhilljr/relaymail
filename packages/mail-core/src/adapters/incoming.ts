@@ -55,13 +55,28 @@ export function textParts({ blocks }: PickedParts): MimePart[] {
   return blocks.flatMap(({ text, html }) => [...text, ...html]);
 }
 
-const UNNAMED: Record<string, string> = {
-  'message/rfc822': 'Attached message.eml',
-  'text/calendar': 'Invitation.ics',
-};
+const UNNAMED: ReadonlyMap<string, string> = new Map([
+  ['message/rfc822', 'Attached message.eml'],
+  ['text/calendar', 'Invitation.ics'],
+]);
 
-/** Hidden characters can turn the end of a name around, so that a program looks like a picture. */
-const cleanName = (name: string) => name.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '').trim();
+/**
+ * Removes the characters that turn text around. With them a program can look like a picture, and a name can
+ * change how the address beside it reads.
+ */
+export const cleanName = (name: string): string =>
+  name.replace(/[\p{Cc}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu, '').trim();
+
+/** Everything in the app gets slow with longer messages. Even long newsletters have a tenth of this. */
+export const LONGEST_TEXT = 2_000_000;
+const CUT_NOTICE = 'This message is very long, so only the beginning is shown.';
+
+/** Cuts a text that is too long and says so at the top. `isCut` means that its end is missing already. */
+export function limitText(text: string, isHtml: boolean, isCut = false): string {
+  if (!isCut && text.length <= LONGEST_TEXT) return text;
+  const start = text.slice(0, LONGEST_TEXT);
+  return isHtml ? `<p><em>${CUT_NOTICE}</em></p>${start}` : `[${CUT_NOTICE}]\n\n${start}`;
+}
 
 export function toAttachment(
   { id, name, type, size, contentId }: Pick<MimePart, 'id' | 'name' | 'type' | 'size' | 'contentId'>,
@@ -69,7 +84,7 @@ export function toAttachment(
 ): Attachment {
   return {
     id,
-    name: cleanName(name) || UNNAMED[type] || 'Unnamed file',
+    name: cleanName(name) || (UNNAMED.get(type) ?? 'Unnamed file'),
     mimeType: type || 'application/octet-stream',
     size,
     // An image that the text doesn't show is listed as a file, or nobody would find it.
@@ -77,10 +92,11 @@ export function toAttachment(
   };
 }
 
-/** Puts the message together. `read` returns the decoded text of a part. */
+/** Puts the message together. `read` returns the decoded text of a part, and `isCut` says that some is missing. */
 export function composeContent(
   { blocks, files }: PickedParts,
   read: (part: MimePart) => string,
+  isCut = false,
 ): Pick<Message, 'text' | 'html' | 'attachments'> {
   const join = (parts: readonly MimePart[]) => parts.map(read).join('\n');
   const isRich = blocks.some(({ html }) => html.length > 0);
@@ -90,7 +106,11 @@ export function composeContent(
         .join('\n')
     : null;
   const text = blocks.map((block) => join(block.text).trim() || htmlToText(join(block.html))).join('\n\n');
-  return { text: text.trim(), html, attachments: files.map((file) => toAttachment(file, html)) };
+  return {
+    text: limitText(text.trim(), false, isCut),
+    html: html === null ? null : limitText(html, true, isCut),
+    attachments: files.map((file) => toAttachment(file, html)),
+  };
 }
 
 /** Gmail turns most text into UTF-8 but keeps the old charset in the header, so the bytes decide. */
@@ -117,7 +137,9 @@ export function readHeaders(headers: readonly { name: string; value: string }[])
   const value = (name: string) => headers.find((header) => header.name.toLowerCase() === name)?.value ?? '';
   const ids = (name: string): string[] => value(name).match(/<[^<>\s]+>/g) ?? [];
   const parse = (name: string): Address[] =>
-    addressParser(value(name), { flatten: true }).map(({ name, address = '' }) => ({ name, email: address }));
+    addressParser(value(name), { flatten: true })
+      .map(({ name, address = '' }) => ({ name: cleanName(name), email: cleanName(address) }))
+      .filter(({ name, email }) => name || email);
   const addresses = (name: string) => parse(name).filter(({ email }) => email);
 
   const references = ids('references');
@@ -129,7 +151,7 @@ export function readHeaders(headers: readonly { name: string; value: string }[])
     to: addresses('to'),
     cc: addresses('cc'),
     bcc: addresses('bcc'),
-    subject: decodeWords(value('subject')).trim(),
+    subject: cleanName(decodeWords(value('subject'))),
     messageId: ids('message-id')[0] ?? null,
     references: parent && !references.includes(parent) ? [...references, parent] : references,
     bulk:

@@ -12,7 +12,7 @@ import type {
 } from '../schemas';
 import { htmlToText } from '../text';
 import { fromBase64, toBase64 } from './bytes';
-import { EditCollector, readHeaders, sentCopy, toAttachment } from './incoming';
+import { cleanName, EditCollector, limitText, readHeaders, sentCopy, toAttachment } from './incoming';
 import { buildMime } from './mime';
 import {
   createRequester,
@@ -139,8 +139,9 @@ type Cursor = z.infer<typeof CursorSchema>;
 const segment = encodeURIComponent;
 
 function toAddress(recipient: Recipient | null | undefined): Address | null {
-  const { name, address } = recipient?.emailAddress ?? {};
-  return name || address ? { name: name && name !== address ? name : '', email: address ?? '' } : null;
+  const name = cleanName(recipient?.emailAddress.name ?? '');
+  const email = cleanName(recipient?.emailAddress.address ?? '');
+  return name || email ? { name: name === email ? '' : name, email } : null;
 }
 const toAddresses = (recipients: readonly Recipient[] = []) =>
   recipients.flatMap((recipient) => toAddress(recipient) ?? []);
@@ -278,8 +279,9 @@ export function createGraphAdapter(
   }
 
   async function toMessage(entry: GraphMessage, folder: string): Promise<Message> {
-    const { contentType, content } = entry.body ?? { contentType: 'text', content: '' };
-    const html = contentType.toLowerCase() === 'html' ? content : null;
+    const isHtml = entry.body?.contentType.toLowerCase() === 'html';
+    const content = limitText(entry.body?.content ?? '', isHtml);
+    const html = isHtml ? content : null;
     // An image inside the text doesn't count as an attachment for Outlook.
     const hasFiles = entry.hasAttachments || html?.includes('cid:');
     const { references, bulk } = readHeaders(entry.internetMessageHeaders ?? []);
@@ -294,7 +296,7 @@ export function createGraphAdapter(
       to: toAddresses(entry.toRecipients),
       cc: toAddresses(entry.ccRecipients),
       bcc: toAddresses(entry.bccRecipients),
-      subject: entry.subject ?? '',
+      subject: cleanName(entry.subject ?? ''),
       text: html === null ? content.trim() : htmlToText(html),
       html,
       sentAt: Date.parse(entry.receivedDateTime ?? '') || clock.now(),

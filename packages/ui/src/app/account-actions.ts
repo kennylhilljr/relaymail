@@ -6,13 +6,15 @@ import { restartEverywhere } from './background';
 import type { MailActions } from './mail-actions';
 import type { Services } from './runtime';
 
-/** What can go wrong on a sign-in page. The RelayMail server sends one of these words along. */
-const SIGN_IN_PROBLEMS: Readonly<Record<string, string>> = {
-  denied: 'You did not give RelayMail access to your mail, so nothing was added.',
-  expired: 'That took too long, or the sign-in page was opened twice. Please try again.',
-  'permission-missing':
+/** What can go wrong on a sign-in page. The RelayMail server puts one of these words into the page's address. */
+const SIGN_IN_PROBLEMS: ReadonlyMap<string, string> = new Map([
+  ['denied', 'You did not give RelayMail access to your mail, so nothing was added.'],
+  ['expired', 'That took too long, or the sign-in page was opened twice. Please try again.'],
+  [
+    'permission-missing',
     'One of the permissions was switched off, and RelayMail needs all of them. Sign in again and leave every box checked.',
-};
+  ],
+]);
 const OTHER_PROBLEM =
   'Signing in did not work. The RelayMail server prints more about it in the window it was started from.';
 
@@ -150,7 +152,7 @@ export function createAccountActions({ engine, platform }: Services, { go }: Mai
         await adoptAccounts();
         return welcome(id);
       }
-      const signInProblem = SIGN_IN_PROBLEMS[problem ?? ''] ?? OTHER_PROBLEM;
+      const signInProblem = SIGN_IN_PROBLEMS.get(problem ?? '') ?? OTHER_PROBLEM;
       useUi.setState({ dialog: 'settings', settingsPage: 'accounts', signInProblem });
     },
 

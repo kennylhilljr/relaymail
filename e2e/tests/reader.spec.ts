@@ -1,4 +1,5 @@
 import { expect, test, type App } from './app';
+import { google } from './server';
 
 async function openNewsletter(app: App) {
   await app.run('Newsletters');
@@ -19,6 +20,50 @@ test('mail can’t run scripts, and loads pictures only when asked', async ({ ap
   await app.reader.getByRole('button', { name: 'Show pictures' }).click();
   await expect.poll(() => loaded.some((url) => url.includes('/demo/'))).toBe(true);
   expect(loaded.filter((url) => url.includes('track'))).toEqual([]);
+});
+
+test('pictures from a trusted sender stay hidden in Spam, where the address may be forged', async ({
+  app,
+  page,
+  server,
+}) => {
+  const asked: string[] = [];
+  await page.route('https://pictures.example/**', (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" />',
+    });
+  });
+  const letter = (folder: string, subject: string) => {
+    const html = `<p>${subject}</p><img src="https://pictures.example/${folder}.svg" width="90" height="90">`;
+    return { folder, fields: { from: { name: 'Shop', email: 'news@shop.example' }, subject, html } };
+  };
+  server.accounts = [google];
+  server.letters = [letter('inbox', 'Winter sale'), letter('spam', 'You have won')];
+  await app.open();
+  await app.thread('Winter sale').click();
+  await app.reader.getByRole('button', { name: 'Always show from news@shop.example' }).click();
+  await expect.poll(() => asked).toEqual(['https://pictures.example/inbox.svg']);
+
+  await app.press('/');
+  await page.keyboard.type('in:spam won');
+  await app.thread('You have won').click();
+  await expect(app.reader.getByRole('button', { name: 'Show pictures' })).toBeVisible();
+  await expect(app.reader.getByRole('button', { name: /^Always show/ })).toHaveCount(0);
+  expect(asked).toHaveLength(1);
+});
+
+test('a long name doesn’t push the sender’s address out of sight', async ({ app, server }) => {
+  const from = { name: 'Your bank, customer service, '.repeat(12), email: 'somebody.else@attacker.example' };
+  server.accounts = [google];
+  server.letters = [{ folder: 'inbox', fields: { from, subject: 'Please confirm' } }];
+  await app.open();
+  await app.thread('Please confirm').click();
+  const address = app.reader.getByText(from.email, { exact: true });
+  await expect(address).toBeVisible();
+  const missing = await address.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth);
+  expect(missing).toBeLessThanOrEqual(0);
 });
 
 test('the message is shown at its full height', async ({ app }) => {

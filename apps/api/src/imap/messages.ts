@@ -2,6 +2,7 @@ import type { Message } from '@relaymail/mail-core';
 import {
   composeContent,
   decodeText,
+  LONGEST_TEXT,
   pickParts,
   readHeaders,
   textParts,
@@ -33,10 +34,6 @@ const HEADERS = [
   'precedence',
   'auto-submitted',
 ];
-
-/** Text beyond this is not loaded. Even long newsletters have a tenth of it. */
-const LONGEST_TEXT = 2_000_000;
-const CUT_NOTICE = 'This message is very long, so only the beginning is shown.';
 
 function splitHeaders(raw: Buffer): { name: string; value: string }[] {
   // A long header goes on in the next line, which then starts with a blank.
@@ -131,21 +128,19 @@ async function loadTexts(client: ImapFlow, messages: ReadonlyMap<number, Loading
 }
 
 function toMessage({ row, headers, structure, picked, texts }: Loading): FoundMessage {
-  const read = ({ id, type }: MimePart): string => {
+  const isCut = (raw: Buffer) => raw.length >= LONGEST_TEXT;
+  const read = ({ id }: MimePart): string => {
     const node = structure.get(id);
     const raw = texts.get(id);
     if (!node || !raw) return '';
     const bytes = decodeTransfer(raw, node.encoding);
-    const charset = node.parameters?.charset ?? 'utf-8';
-    if (raw.length < LONGEST_TEXT) return decodeText(bytes, charset);
-    const text = decodeText(withoutHalfCharacter(bytes), charset);
-    return type === 'text/html' ? `<p><em>${CUT_NOTICE}</em></p>${text}` : `[${CUT_NOTICE}]\n\n${text}`;
+    return decodeText(isCut(raw) ? withoutHalfCharacter(bytes) : bytes, node.parameters?.charset ?? 'utf-8');
   };
   const arrivedAt = new Date(row.internalDate ?? NaN).getTime();
   return {
     uid: row.uid,
     ...readHeaders(splitHeaders(headers)),
-    ...composeContent(picked, read),
+    ...composeContent(picked, read, [...texts.values()].some(isCut)),
     sentAt: Number.isNaN(arrivedAt) ? 0 : arrivedAt,
     read: row.flags?.has('\\Seen') ?? false,
     starred: row.flags?.has('\\Flagged') ?? false,

@@ -1,13 +1,11 @@
 import { withoutQuotedReply } from '@relaymail/mail-core';
 import { useRuntime } from '../app/runtime-context';
-
-const LINK = /(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]}']|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g;
+import { splitLinks } from '../lib/links';
 
 /** Text with its addresses turned into links. */
 function Linked({ text }: { text: string }) {
   const { actions } = useRuntime();
-  // Splitting on a group keeps the matches, so every second part is a link.
-  return text.split(LINK).map((part, index) => {
+  return splitLinks(text).map((part, index) => {
     if (index % 2 === 0) return part;
     const address = /^https?:/.test(part) ? part : `mailto:${part}`;
     return (

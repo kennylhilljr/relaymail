@@ -86,6 +86,16 @@ it('treats text files, invitations and forwarded messages as files, and does not
   ]);
 });
 
+it('names a file by itself when nobody else did, whatever type it claims', () => {
+  expect(show(box('mixed', part('constructor'))).attachments[0]?.name).toBe('Unnamed file');
+});
+
+it('shows only the beginning of a message that is too long', () => {
+  const { text } = show(part('text/plain'), { 'text/plain': 'a'.repeat(5_000_000) });
+  expect(text.slice(0, 80)).toMatch(/^\[This message is very long.*\]\n\na+$/);
+  expect(text.length).toBeLessThan(2_100_000);
+});
+
 it('reads text that is UTF-8, whatever its header says, and text that is not', () => {
   const utf8 = new TextEncoder().encode('Grüße');
   expect(decodeText(utf8, 'iso-8859-1')).toBe('Grüße');
@@ -124,6 +134,9 @@ it('reads headers in all their forms', () => {
   });
   expect(headers({ 'In-Reply-To': '<m2@x>' }).references).toEqual(['<m2@x>']);
   expect(headers({}).from).toEqual({ name: 'Unknown sender', email: '' });
+  // This character shows everything after it backwards, also the address beside the name.
+  const turned = headers({ From: '"Dana\u{202e}" <dana@example.com>', Subject: 'Rates\u{202e}' });
+  expect(turned).toMatchObject({ from: { name: 'Dana', email: 'dana@example.com' }, subject: 'Rates' });
   expect(headers({ 'List-Id': 'News <news.example.com>' }).bulk).toBe(true);
   expect(headers({ 'Auto-Submitted': 'no' }).bulk).toBe(false);
 });

@@ -50,10 +50,28 @@ describe('a message from a stranger', () => {
     expect(body).toContain('rel="noopener noreferrer"');
   });
 
+  it.each([
+    ['blanks in its styles', `<style>p{background:url(${' '.repeat(100_000)}x)}</style><p>Hi</p>`],
+    ['tags that never end', `${Array.from({ length: 600 }, (_, index) => `<p><b a${index}>`).join('')}Hi`],
+    ['tags inside each other', `${'<div>'.repeat(50_000)}Hi`],
+    ['comments', `${'<!--x-->'.repeat(50_000)}Hi`],
+    ['attributes', `<p ${Array.from({ length: 50_000 }, (_, index) => `a${index}`).join(' ')}>Hi</p>`],
+  ])('cannot stop the app with %s', (_what, html) => {
+    const startedAt = performance.now();
+    expect(clean(html).body).toContain('Hi');
+    expect(quotableHtml(html)).toContain('Hi');
+    expect(performance.now() - startedAt).toBeLessThan(2000);
+  });
+
   it('cannot make its frame grow forever', () => {
     const { styles, body } = clean('<style>div{height:100vh}</style><div style="min-height:50dvh">Hi</div>');
     expect(styles + body).not.toMatch(/\dd?vh/);
   });
+});
+
+it('keeps the design of a long table', () => {
+  const rows = '<tr><td style="color:red">1</td><td><b>Name</b></td><td>12.00</td></tr>'.repeat(5000);
+  expect(clean(`<table>${rows}</table>`).body).toContain('color:red');
 });
 
 it('shows pictures that came with the message, also when their name is badly encoded', () => {
@@ -66,7 +84,7 @@ it('folds the history under a reply, but not a message that is nothing else', ()
   expect(clean('<div class="gmail_quote">Shall we?</div>').body).not.toContain('<summary>');
 });
 
-it('quotes a message without its styles and attached pictures', () => {
-  const quoted = quotableHtml('<style>p{color:red}</style><p>Hi</p><img src="cid:logo@mail">');
-  expect(quoted).toBe('<p>Hi</p>');
+it('quotes a message without its styles, attached pictures and tracking pixels', () => {
+  const pictures = '<img src="cid:logo@mail"><img src="https://track.example/open" width="1" height="1">';
+  expect(quotableHtml(`<style>p{color:red}</style><p>Hi</p>${pictures}`)).toBe('<p>Hi</p>');
 });

@@ -27,6 +27,21 @@ describe('parseAddressList', () => {
   });
 });
 
+it.each([
+  ['open brackets', '<'.repeat(100_000)],
+  ['blanks', `a${' '.repeat(100_000)}b`],
+])('reads a long run of %s quickly', (_what, text) => {
+  const startedAt = performance.now();
+  expect(parseAddressList(text).valid).toEqual([]);
+  expect(performance.now() - startedAt).toBeLessThan(300);
+});
+
+it('shows the real address of somebody whose name claims another one', () => {
+  const thief = { name: 'boss@company.example', email: 'thief@evil.example' };
+  expect(displayName(thief)).toBe('thief@evil.example');
+  expect(displayName({ name: 'Ana (@ana)', email: 'ana@example.com' })).toBe('Ana (@ana)');
+});
+
 it('falls back to the mailbox name', () => {
   expect(displayName({ name: '', email: 'ana@example.com' })).toBe('ana');
 });

@@ -77,6 +77,7 @@ export function MessageCard({ message, isOpen, onToggle }: MessageCardProps) {
   const { actions } = useRuntime();
   const mine = useMyEmails();
   const { from, html, text, sentAt } = message;
+  const name = displayName(from);
 
   if (!isOpen) {
     return (
@@ -88,7 +89,7 @@ export function MessageCard({ message, isOpen, onToggle }: MessageCardProps) {
           className="flex h-12 w-full items-center gap-3 px-5 text-left hover:bg-muted"
         >
           <Avatar person={from} className="size-7 text-[11px]" />
-          <span className="w-32 shrink-0 truncate font-medium">{displayName(from)}</span>
+          <span className="w-32 shrink-0 truncate font-medium">{name}</span>
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{text.slice(0, 200)}</span>
           <MessageTime sentAt={sentAt} />
         </button>
@@ -105,10 +106,13 @@ export function MessageCard({ message, isOpen, onToggle }: MessageCardProps) {
               type="button"
               aria-expanded
               onClick={onToggle}
-              className="flex max-w-full items-baseline gap-1.5 rounded-sm text-left"
+              className="flex max-w-full flex-wrap items-baseline gap-x-1.5 rounded-sm text-left"
             >
-              <span className="truncate font-semibold">{displayName(from)}</span>
-              <span className="shrink-99 truncate text-xs text-muted-foreground">{from.email}</span>
+              <span className="max-w-full truncate font-semibold">{name}</span>
+              {/* Never cut off, because only the address says who this really is. */}
+              {name !== from.email && (
+                <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">{from.email}</span>
+              )}
             </button>
           </h3>
           <Delivery message={message} mine={mine} />
