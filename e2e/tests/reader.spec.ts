@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test, type App } from './app';
 import { google } from './server';
 
@@ -8,6 +9,15 @@ async function openNewsletter(app: App) {
   const frame = app.reader.locator('iframe');
   await expect(frame.contentFrame().getByRole('link', { name: 'Unsubscribe' })).toBeVisible();
   return frame;
+}
+
+/** Opens a folder of the real account. The two demo accounts have one with the same name, and come first. */
+async function openFolder(page: Page, name: string): Promise<void> {
+  const folders = page
+    .getByRole('navigation', { name: 'Mailboxes' })
+    .getByRole('button', { name: new RegExp(`^${name}`) });
+  await expect(folders).toHaveCount(3);
+  await folders.last().click();
 }
 
 test('mail can’t run scripts, and loads pictures only when asked', async ({ app, page }) => {
@@ -102,21 +112,60 @@ test('deleting spam leaves the conversation it claims to belong to alone', async
     { folder: 'spam', fields: { threadId: 'gmail-1/1', from, subject: 'Re: Dinner on Friday?' } },
   ];
   await app.open();
-  const mailboxes = page.getByRole('navigation', { name: 'Mailboxes' });
-  const spam = mailboxes.getByRole('button', { name: /^Spam/ });
-  // The two demo accounts have one as well, and come first.
-  await expect(spam).toHaveCount(3);
-  await spam.last().click();
+  await openFolder(page, 'Spam');
   const row = app.thread('Dinner on Friday?');
   await expect(row).toContainText('Table service');
   await row.click();
   await app.press('#');
   await expect(row).toHaveCount(0);
-  const inboxes = mailboxes.getByRole('button', { name: /^Inbox/ });
-  await inboxes.first().click();
+  await app.press('g', 'i');
   await expect(row).toContainText('Noor Haddad');
   await row.click();
   await expect(app.reader).toContainText('1 message is in Trash');
+});
+
+test('an answer to spam stays out of the conversation it claims to belong to', async ({
+  app,
+  page,
+  server,
+}) => {
+  const from = { name: 'Table service', email: 'pay@evil.example' };
+  server.accounts = [google];
+  server.letters = [
+    { folder: 'spam', fields: { threadId: 'gmail-1/1', from, subject: 'Re: Dinner on Friday?' } },
+  ];
+  await app.open();
+  await openFolder(page, 'Spam');
+  const row = app.thread('Dinner on Friday?');
+  await row.click();
+  await app.press('r');
+  await expect(app.composer).toContainText('Table service');
+  await page.keyboard.type('Who are you?');
+
+  await page
+    .getByRole('navigation', { name: 'Mailboxes' })
+    .getByRole('button', { name: /^Inbox/ })
+    .first()
+    .click();
+  await expect(row).toContainText('Noor Haddad');
+  await row.click();
+  await app.reader.getByRole('button', { name: 'Reply', exact: true }).first().click();
+  await expect(app.reader.locator('[data-composer]')).toContainText('Noor Haddad');
+  await expect(app.reader).not.toContainText('Who are you?');
+});
+
+test('a conversation that is deleted on another device does not stay open', async ({ app, page, server }) => {
+  const fields = { from: { name: 'Ana Duarte', email: 'ana@example.com' }, subject: 'Key for the studio' };
+  server.accounts = [google];
+  server.letters = [{ folder: 'inbox', fields }];
+  await app.open();
+  await app.run('No reading pane');
+  await app.thread('Key for the studio').click();
+  await expect(app.subject).toHaveText('Key for the studio');
+  server.letters = [{ folder: 'trash', fields }];
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(app.thread('Dinner on Friday?')).toBeVisible();
+  await expect(app.thread('Key for the studio')).toHaveCount(0);
 });
 
 test('the message is shown at its full height', async ({ app }) => {

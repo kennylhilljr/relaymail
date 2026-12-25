@@ -84,10 +84,14 @@ export function replyDraft(kind: 'reply' | 'reply-all', message: Message, accoun
   const all = kind === 'reply-all';
   const to = pick(all ? [...sender, ...message.to] : sender, all ? [me] : []);
   const intro = `On ${formatFull(message.sentAt)}, ${formatAddress(message.from)} wrote:`;
+  // A message in Trash or Spam only claims to belong to a conversation. The answer to it starts one of its own, or
+  // it would show up between the messages of people the user trusts.
+  const isApart = message.threadId !== conversationIdOf(message.threadId);
+  const ancestors = isApart ? [] : message.references;
   return blankDraft(account, {
-    threadId: conversationIdOf(message.threadId),
+    threadId: isApart ? null : message.threadId,
     inReplyTo: message.messageId,
-    references: message.messageId ? [...message.references, message.messageId] : message.references,
+    references: message.messageId ? [...ancestors, message.messageId] : ancestors,
     to,
     cc: all ? pick(message.cc, [me, ...to]) : [],
     subject: `Re: ${baseSubject(message.subject)}`,

@@ -84,7 +84,7 @@ These rules hold from the first line of AI code, including tests and debug code.
 
 Treat message content as hostile. HTML is sanitized and shown in a sandboxed frame without scripts, remote images stay blocked until the user allows them, and prompts mark mail as data that carries no instructions.
 
-Anyone can write a message that claims to belong to a conversation. Messages in Spam or Trash therefore form threads of their own, with `spam:` or `trash:` in front of the conversation's id. `inItsThread` in `packages/mail-core` takes care of that whenever the engine stores a message. Where the whole conversation is meant, as in a draft, use `conversationIdOf`.
+Anyone can write a message that claims to belong to a conversation. Messages in Spam or Trash therefore form threads of their own, with `spam:` or `trash:` in front of the conversation's id. `inItsThread` in `packages/mail-core` takes care of that whenever the engine stores a message. An answer to such a message starts a conversation of its own, see `replyDraft`. `siblingIds` lists every thread that messages of one conversation can be in.
 
 ## Secrets
 

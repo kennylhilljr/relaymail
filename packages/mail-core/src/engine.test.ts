@@ -144,6 +144,16 @@ describe('threads', () => {
     expect(await engine.messages(thread.id)).toEqual(messages);
   });
 
+  it('remembers how a deleted conversation was sorted when a reply comes in before the undo', async () => {
+    const { id } = threadOf(budget);
+    const sorting = { category: 'receipt', focused: false } as const;
+    await engine.act([id], { type: 'sort', ...sorting, by: 'user' });
+    const undo = await engine.act([id], { type: 'move', to: { role: 'trash' } });
+    await engine.ingest(work.id, { messages: [{ ...createDemoArrival(work, 0, clock), threadId: id }] });
+    await undo();
+    expect(engine.thread(id)).toMatchObject({ ...sorting, sortedBy: 'user' });
+  });
+
   describe('with a message in Spam that claims to belong to one', () => {
     const spam = (from = 'pay@evil.example'): Message => ({
       ...createDemoArrival(work, 0, clock),
@@ -322,6 +332,18 @@ describe('syncing', () => {
       unreadCount: 1,
       labelIds: expect.arrayContaining(['demo-work/label-urgent']) as unknown,
     });
+  });
+
+  it('takes messages out of their conversation when their folder becomes the trash', async () => {
+    const { id } = threadOf(budget);
+    await engine.act([id], { type: 'move', to: { role: 'archive' } });
+    const folders = [...engine.folders.values()]
+      .filter(({ accountId }) => accountId === work.id)
+      .map((folder) => (folder.role === 'archive' ? { ...folder, role: 'trash' as const } : folder));
+    sync = () => Promise.resolve(page({ folders }));
+    await engine.sync(work.id);
+    expect(engine.thread(id)).toMatchObject({ messageCount: 1, folderIds: ['demo-work/sent'] });
+    expect((await engine.conversation(id)).hidden).toHaveLength(3);
   });
 
   it('ignores a removal from a folder the message has already left', async () => {

@@ -268,7 +268,11 @@ export class MailEngine {
       });
       const threads = this.#buildThreads(current, messages, (id) => {
         const [was, became, now] = [before.threads.get(id), after.threads.get(id), current.threads.get(id)];
-        return was && became && now ? revertThread(now, was, became) : (now ?? was);
+        if (!was || !now) return now ?? was;
+        if (became) return revertThread(now, was, became);
+        // The action had ended this thread, and a reply has started it again. The user's sorting still counts.
+        const { category, focused, sortedBy } = was;
+        return now.sortedBy === 'rules' ? { ...now, category, focused, sortedBy } : now;
       });
       await this.#commit(current, messages, threads);
     });
@@ -511,10 +515,15 @@ export class MailEngine {
       const account = this.#account(accountId);
       const kinds = new Set<ChangeKind>();
       const removed = new Map((news.removed ?? []).map(({ id, folderId }) => [id, folderId]));
+      /** Their folder may have become the trash, for example, and then they belong in another thread. */
+      const recast: string[] = [];
       if (news.folders) {
-        const lost = await this.#replaceFolders(accountId, news.folders);
-        if (lost) kinds.add('folders');
-        for (const { id, folderId } of lost ?? []) removed.set(id, folderId);
+        const displaced = await this.#replaceFolders(accountId, news.folders);
+        if (displaced) kinds.add('folders');
+        for (const { id, folderId } of displaced ?? []) {
+          if (this.#folders.has(folderId)) recast.push(id);
+          else removed.set(id, folderId);
+        }
       }
       if (news.labels && (await this.#replaceLabels(accountId, news.labels))) kinds.add('labels');
 
@@ -532,7 +541,11 @@ export class MailEngine {
       const fresh = news.messages.map(catchUp);
 
       const edits = news.edits ?? [];
-      const affected = new Set([...removed.keys(), ...edits.flatMap(({ messageIds }) => messageIds)]);
+      const affected = new Set([
+        ...removed.keys(),
+        ...recast,
+        ...edits.flatMap(({ messageIds }) => messageIds),
+      ]);
       for (const { id } of fresh) affected.delete(id);
       const stored = await this.#messagesWithIds(affected);
       const isGone = ({ id, folderId }: Message) => {
@@ -575,20 +588,20 @@ export class MailEngine {
     });
   }
 
-  /** Returns the messages of folders that no longer exist, or null when the list is the one we have. */
+  /** Returns the messages whose folder is gone or has another role now, or null when the list is the one we have. */
   async #replaceFolders(accountId: string, folders: readonly Folder[]): Promise<Message[] | null> {
     const own = [...this.#folders.values()].filter((folder) => folder.accountId === accountId);
     if (isSameList(own, folders)) return null;
-    const kept = new Set(folders.map(({ id }) => id));
-    const gone = new Set(own.map(({ id }) => id).filter((id) => !kept.has(id)));
-    await this.store.folders.remove([...gone]);
+    const roles = new Map(folders.map(({ id, role }) => [id, role]));
+    const changed = new Set(own.filter(({ id, role }) => roles.get(id) !== role).map(({ id }) => id));
+    await this.store.folders.remove([...changed].filter((id) => !roles.has(id)));
     await this.store.folders.put(folders);
     const others = [...this.#folders.values()].filter((folder) => folder.accountId !== accountId);
     this.#folders = new Map([...others, ...folders].map((folder) => [folder.id, folder]));
 
-    const threads = this.#threadList.filter(({ folderIds }) => folderIds.some((id) => gone.has(id)));
+    const threads = this.#threadList.filter(({ folderIds }) => folderIds.some((id) => changed.has(id)));
     const messages = await this.store.messagesInThreads(threads.map(({ id }) => id));
-    return messages.filter(({ folderId }) => gone.has(folderId));
+    return messages.filter(({ folderId }) => changed.has(folderId));
   }
 
   /** Returns whether anything changed. */

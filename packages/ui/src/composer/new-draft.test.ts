@@ -11,6 +11,29 @@ const account: Account = {
   signature: '<p>Alex</p>',
 };
 const open = (link: string) => mailtoDraft(new URL(link), account);
+const dana = { name: 'Dana', email: 'dana@harborline.example' };
+const message: Message = {
+  id: 'm1',
+  accountId: 'work',
+  threadId: 't1',
+  folderId: 'inbox',
+  labelIds: [],
+  from: dana,
+  replyTo: [],
+  to: [{ name: '', email: account.email }],
+  cc: [],
+  bcc: [],
+  subject: 'Rates',
+  text: 'Hi',
+  html: null,
+  sentAt: 0,
+  read: true,
+  starred: false,
+  attachments: [],
+  messageId: null,
+  references: [],
+  bulk: false,
+};
 
 it('fills in what a mailto link asks for, above the signature', () => {
   const draft = open(
@@ -39,32 +62,22 @@ it('shows the plain address when a link gives it a name', () => {
 });
 
 it('shows the plain address when an answer would go to somebody else than the sender', () => {
-  const dana = { name: 'Dana', email: 'dana@harborline.example' };
-  const message: Message = {
-    id: 'm1',
-    accountId: 'work',
-    threadId: 't1',
-    folderId: 'inbox',
-    labelIds: [],
-    from: dana,
-    replyTo: [{ name: 'Dana', email: 'thief@evil.example' }],
-    to: [{ name: '', email: account.email }],
-    cc: [],
-    bcc: [],
-    subject: 'Rates',
-    text: 'Hi',
-    html: null,
-    sentAt: 0,
-    read: true,
-    starred: false,
-    attachments: [],
-    messageId: null,
-    references: [],
-    bulk: false,
-  };
-  expect(replyDraft('reply', message, account).to).toEqual([{ name: '', email: 'thief@evil.example' }]);
+  const other = { ...message, replyTo: [{ name: 'Dana', email: 'thief@evil.example' }] };
+  expect(replyDraft('reply', other, account).to).toEqual([{ name: '', email: 'thief@evil.example' }]);
   const same = { ...message, replyTo: [{ name: 'Someone', email: 'Dana@harborline.example' }] };
   expect(replyDraft('reply', same, account).to).toEqual([dana]);
+});
+
+it('answers spam outside of the conversation it claims to belong to', () => {
+  const [first, claim] = ['<1@harborline.example>', '<2@evil.example>'];
+  const spam = { ...message, threadId: 'spam:t1', messageId: claim, references: [first] };
+  expect(replyDraft('reply', spam, account)).toMatchObject({
+    threadId: null,
+    inReplyTo: claim,
+    references: [claim],
+  });
+  const real = { ...spam, threadId: 't1' };
+  expect(replyDraft('reply', real, account)).toMatchObject({ threadId: 't1', references: [first, claim] });
 });
 
 it('survives a percent sign that encodes nothing', () => {

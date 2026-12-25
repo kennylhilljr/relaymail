@@ -144,7 +144,7 @@ export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
 export const DraftSchema = z.object({
   id: Id,
   accountId: Id,
-  /** The provider's id of the conversation that this answers. */
+  /** The conversation that this answers. Null for a new one, and for an answer to a message in Trash or Spam. */
   threadId: Id.nullable(),
   /** The next two keep a reply in its conversation. They are copied from the message being answered. */
   inReplyTo: z.string().nullable(),

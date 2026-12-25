@@ -1,5 +1,6 @@
 import {
   findThreads,
+  isDiscarded,
   isEmptyQuery,
   parseQuery,
   siblingIds,
@@ -35,6 +36,21 @@ export type MailActions = ReturnType<typeof createMailActions>;
 export function createMailActions({ engine, search, queries }: Services) {
   let latestSearch = 0;
   let viewBeforeSearch: AppView = INBOX;
+
+  /** Closes and deselects conversations that no longer exist. */
+  function dropMissing(): void {
+    const { activeId, selectedIds } = useUi.getState();
+    const isMissing = (id: string) => engine.thread(id) === undefined;
+    if (activeId !== null && isMissing(activeId)) useUi.setState({ activeId: null, reading: false });
+    if ([...selectedIds].some(isMissing)) {
+      useUi.setState({ selectedIds: new Set([...selectedIds].filter((id) => !isMissing(id))) });
+    }
+  }
+  engine.subscribe(({ kinds }) => {
+    // Something else than the user can have deleted them. If it was the user, `keepPlace` has opened the next one by
+    // the time this runs.
+    if (kinds.has('threads')) setTimeout(dropMissing);
+  });
 
   /** When the open conversation leaves the list, the next one takes its place. */
   function keepPlace(before: readonly Thread[]): void {
@@ -167,10 +183,14 @@ export function createMailActions({ engine, search, queries }: Services) {
     /** Opens a conversation from somewhere else in the app, in a list that has it. */
     reveal(threadId: string) {
       // It may have been deleted or brought back since, and then its thread is another one.
-      const id = [threadId, ...siblingIds(threadId)].find((sibling) => engine.thread(sibling));
-      if (id === undefined) return void toast('That conversation is no longer here.');
-      if (!currentThreads(engine).some((thread) => thread.id === id)) go({ kind: 'all' });
-      open(id);
+      const [thread] = [threadId, ...siblingIds(threadId)].flatMap((id) => engine.thread(id) ?? []);
+      if (!thread) return void toast('That conversation is no longer here.');
+      if (!currentThreads(engine).some(({ id }) => id === thread.id)) {
+        // What was deleted is only listed in its folder.
+        const folderId = isDiscarded(thread, engine.folders) ? thread.folderIds[0] : undefined;
+        go(folderId === undefined ? { kind: 'all' } : { kind: 'folder', folderId });
+      }
+      open(thread.id);
     },
     step(by: 1 | -1) {
       const list = currentThreads(engine);

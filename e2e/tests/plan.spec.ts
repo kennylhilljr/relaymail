@@ -15,6 +15,17 @@ test('a conversation dropped on the tasks becomes a task', async ({ app, page })
   await expect(app.subject).toHaveText('Offer for the support lead role');
 });
 
+test('a task leads to its mail also after that was deleted', async ({ app, page }) => {
+  const subject = 'Offer for the support lead role';
+  await app.thread(subject).click();
+  await app.press('t', '#');
+  await expect(app.thread(subject)).toHaveCount(0);
+  const task = app.tasks.getByRole('listitem').filter({ has: page.locator(`[value^="${subject}"]`) });
+  await task.getByRole('button', { name: 'Open mail' }).click();
+  await expect(app.subject).toHaveText(subject);
+  await expect(app.thread(subject)).toBeVisible();
+});
+
 test('a conversation dropped on a day becomes an event', async ({ app, page }) => {
   const calendar = page.getByRole('complementary', { name: 'Calendar and tasks' });
   await calendar.getByRole('button', { name: /next month/i }).click();

@@ -1,5 +1,4 @@
 import {
-  conversationIdOf,
   htmlToText,
   newId,
   RecipientSchema,
@@ -37,6 +36,12 @@ function problemWith(draft: Draft): Notice | null {
     return { text: 'You mention an attachment, but nothing is attached.', canSendAnyway: true };
   }
   return null;
+}
+
+/** Whether two drafts answer the same conversation, or the same message when that is in Trash or Spam. */
+function isSameAnswer(a: Draft, b: Draft): boolean {
+  if (a.threadId !== null || b.threadId !== null) return a.threadId === b.threadId;
+  return a.inReplyTo !== null && a.inReplyTo === b.inReplyTo;
 }
 
 /** The composer that has the keyboard focus. */
@@ -128,20 +133,23 @@ export function createComposeActions({ engine, platform }: Services) {
   }
 
   function focusComposer(id: string): void {
-    document.querySelector<HTMLElement>(`[data-composer="${id}"] [contenteditable]`)?.focus();
+    patchComposer(id, { minimized: false });
+    // A window that was minimized can only take the focus once it is back on the screen.
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-composer="${id}"] [contenteditable]`)?.focus();
+    });
   }
 
   async function reply(kind: 'reply' | 'reply-all', messageId?: string): Promise<void> {
     const found = await findMessage(messageId);
     if (!found) return;
-    const { message, account } = found;
     useUi.setState({ reading: true });
-    const conversationId = conversationIdOf(message.threadId);
-    const saved = (await engine.store.drafts.all()).find((draft) => draft.threadId === conversationId);
+    const answer = replyDraft(kind, found.message, found.account);
+    const saved = (await engine.store.drafts.all()).find((draft) => isSameAnswer(draft, answer));
     // Looked up after the last wait, or two quick presses would open two answers.
-    const open = useUi.getState().composers.find(({ draft }) => draft.threadId === conversationId);
+    const open = useUi.getState().composers.find(({ draft }) => isSameAnswer(draft, answer));
     if (open) return focusComposer(open.draft.id);
-    openDraft(saved ?? replyDraft(kind, message, account), 'thread');
+    openDraft(saved ?? answer, answer.threadId === null ? 'window' : 'thread');
   }
 
   async function takeBack(itemId: string, place: Place): Promise<void> {
