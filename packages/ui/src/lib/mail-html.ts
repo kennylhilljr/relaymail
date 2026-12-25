@@ -71,10 +71,23 @@ export function decode(text: string): string {
   }
 }
 
+/** Somebody who answers between the quoted parts, or below them, writes after the first one. */
+function hasAnswers(body: HTMLElement, quote: Element): boolean {
+  const below = body.ownerDocument.createRange();
+  below.selectNodeContents(body);
+  // Gmail puts the answers into the same box as the quotes.
+  below.setStartAfter(quote.matches('blockquote') ? quote : (quote.querySelector('blockquote') ?? quote));
+  const rest = below.cloneContents();
+  for (const quoted of rest.querySelectorAll('blockquote')) quoted.remove();
+  const text = (rest.textContent ?? '').trim();
+  // These begin a signature and what a mailing list adds.
+  return text !== '' && !/^(?:--|_{5,})/.test(text);
+}
+
 /** Folds the history under a reply into <details>, which opens without any script. */
 function foldQuote(body: HTMLElement): void {
   const quote = body.querySelector(QUOTES);
-  if (!quote) return;
+  if (!quote || hasAnswers(body, quote)) return;
   const isAll = (body.textContent ?? '').trim() === (quote.textContent ?? '').trim();
   if (isAll) return;
   const details = body.ownerDocument.createElement('details');
@@ -130,8 +143,8 @@ export function cleanMailHtml(
   const css = [...styles.map((style) => style.textContent ?? ''), body.outerHTML].join(' ');
   if (REMOTE_CSS.test(css)) hasRemote = true;
   const plain = root.querySelector(DESIGNED) === null && !body.matches(DESIGNED);
-  if (!options.isForward) foldQuote(body);
   for (const style of styles) style.remove();
+  if (!options.isForward) foldQuote(body);
   return {
     styles: styles.map((style) => style.outerHTML).join(''),
     body: body.outerHTML,

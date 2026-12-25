@@ -1,7 +1,7 @@
-import MiniSearch, { type SearchOptions } from 'minisearch';
-import type { Message, Thread } from '../schemas';
+import MiniSearch, { type SearchOptions, type SearchResult } from 'minisearch';
+import type { FolderRole, Message, Thread } from '../schemas';
 import { withoutQuotedReply } from '../text';
-import { byDate, isForward } from '../threads';
+import { byDate, conversationIdOf, isForward } from '../threads';
 
 export interface SearchDoc {
   id: string;
@@ -12,12 +12,19 @@ export interface SearchDoc {
   lastMessageAt: number;
 }
 
+export interface SearchScope {
+  /** Discarded mail is only found when this is the folder it is in. */
+  role?: FolderRole | null;
+  /** Finds mail with any of the words. Without this it should have all of them. */
+  any?: boolean;
+}
+
 /** Search as the app sees it. The index runs in a worker there, and directly in tests. */
 export interface SearchBackend {
   upsert(docs: readonly SearchDoc[]): void;
   remove(ids: readonly string[]): void;
   /** Thread ids, best match first. */
-  search(text: string): Promise<string[]>;
+  search(text: string, scope?: SearchScope): Promise<string[]>;
 }
 
 /** Most characters of one conversation that are searched, about ten pages. The newest messages come first. */
@@ -68,12 +75,18 @@ export class SearchIndex implements SearchBackend {
     this.#index.discardAll(ids.filter((id) => this.#index.has(id)));
   }
 
-  search(text: string): Promise<string[]> {
-    const exact = this.#rank(text, { combineWith: 'AND' });
+  search(text: string, { role, any = false }: SearchScope = {}): Promise<string[]> {
+    // Left out here already, because what is found decides how much further to look.
+    const filter = ({ id }: SearchResult) =>
+      role === 'trash' || role === 'spam'
+        ? String(id).startsWith(`${role}:`)
+        : conversationIdOf(String(id)) === id;
+    const broad = () => this.#rank(text, { filter, combineWith: 'OR', fuzzy: typos });
+    if (any) return Promise.resolve(broad());
+    const exact = this.#rank(text, { filter, combineWith: 'AND' });
     if (exact.length >= ENOUGH) return Promise.resolve(exact);
-    const close = this.#rank(text, { combineWith: 'AND', fuzzy: typos });
-    const found = close.length > 0 ? close : this.#rank(text, { combineWith: 'OR', fuzzy: typos });
-    return Promise.resolve([...new Set([...exact, ...found])]);
+    const close = this.#rank(text, { filter, combineWith: 'AND', fuzzy: typos });
+    return Promise.resolve([...new Set([...exact, ...(close.length > 0 ? close : broad())])]);
   }
 
   #rank(text: string, options: SearchOptions): string[] {

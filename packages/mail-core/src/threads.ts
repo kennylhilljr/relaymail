@@ -1,12 +1,12 @@
 import { classify } from './classify';
 import type { Address, Message, Thread } from './schemas';
-import { withoutQuotedReply } from './text';
+import { ownWords } from './text';
 import type { FolderMap } from './views';
 
 const SNIPPET_LENGTH = 180;
 
 export function toSnippet(text: string): string {
-  return withoutQuotedReply(text).replace(/\s+/g, ' ').trim().slice(0, SNIPPET_LENGTH);
+  return ownWords(text).replace(/\s+/g, ' ').trim().slice(0, SNIPPET_LENGTH);
 }
 
 /** "Re: Fwd: Budget" and "Budget" are the same conversation. */

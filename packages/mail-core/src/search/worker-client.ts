@@ -25,11 +25,11 @@ export function createSearchWorker(): SearchBackend & { close(): void } {
   return {
     upsert: (docs) => post({ type: 'upsert', docs }),
     remove: (ids) => post({ type: 'remove', ids }),
-    search: (text) =>
+    search: (text, scope) =>
       new Promise((resolve, reject) => {
         const request = ++lastRequest;
         waiting.set(request, { resolve, reject });
-        post({ type: 'search', request, text });
+        post({ type: 'search', request, text, scope });
       }),
     close: () => worker.terminate(),
   };

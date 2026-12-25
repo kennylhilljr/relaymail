@@ -36,12 +36,19 @@ it.each([
   expect(performance.now() - startedAt).toBeLessThan(300);
 });
 
-it('shows the real address of somebody whose name claims another one', () => {
-  const thief = { name: 'boss@company.example', email: 'thief@evil.example' };
-  expect(displayName(thief)).toBe('thief@evil.example');
+it.each([
+  ['plainly', 'boss@company.example'],
+  ['with an invisible character', 'boss\u{200b}@\u{2060}company.example'],
+  ['with a wide sign', 'boss＠company.example'],
+  ['with quotes', '"boss"@company.example'],
+])('shows the real address of somebody whose name claims another one %s', (_how, name) => {
+  expect(displayName({ name, email: 'thief@evil.example' })).toBe('thief@evil.example');
+});
+
+it('leaves other names as they are', () => {
   expect(displayName({ name: 'Ana (@ana)', email: 'ana@example.com' })).toBe('Ana (@ana)');
 });
 
-it('falls back to the mailbox name', () => {
-  expect(displayName({ name: '', email: 'ana@example.com' })).toBe('ana');
+it.each(['', '\u{200b} \u{3164}'])('falls back to the mailbox name', (name) => {
+  expect(displayName({ name, email: 'ana@example.com' })).toBe('ana');
 });

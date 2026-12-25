@@ -84,6 +84,23 @@ it('folds the history under a reply, but not a message that is nothing else', ()
   expect(clean('<div class="gmail_quote">Shall we?</div>').body).not.toContain('<summary>');
 });
 
+it('folds the history also when a signature follows it', () => {
+  const signature = '<style>i{color:red}</style><div>-- <br><i>Sam</i></div>';
+  expect(clean(`<p>Yes!</p><div class="gmail_quote">Shall we?</div>${signature}`).body).toContain(
+    '<summary>',
+  );
+});
+
+it.each([
+  [
+    'Gmail',
+    '<p>See below.</p><div class="gmail_quote">Ana wrote:<blockquote class="gmail_quote">Friday?</blockquote><p>Yes.</p></div>',
+  ],
+  ['Apple Mail', '<p>See below.</p><blockquote type="cite">Friday?</blockquote><p>Yes.</p>'],
+])('does not hide answers that %s puts between the quotes', (_program, html) => {
+  expect(clean(html).body).not.toContain('<summary>');
+});
+
 it('shows a forwarded message without a click', () => {
   const html =
     '<p>For you.</p><div class="gmail_quote">---------- Forwarded message ---------<p>Shall we?</p></div>';

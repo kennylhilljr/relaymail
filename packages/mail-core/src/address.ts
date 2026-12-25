@@ -30,6 +30,12 @@ export function formatAddress({ name, email }: Address): string {
 
 /** What to call somebody. A name with an address in it may claim to be someone else, so the real one replaces it. */
 export function displayName({ name, email }: Address): string {
-  if (email && /[\p{L}\p{N}]@[\p{L}\p{N}]/u.test(name)) return email;
-  return name || (email.split('@')[0] ?? email);
+  // What people see of it. Some characters are invisible, and some look like others.
+  const seen = name
+    .normalize('NFKC')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .trim();
+  // A bracket in front of the sign means that it is only a handle, as in "Ana (@ana)".
+  if (email && /[^\s\p{Ps}]@\S/u.test(seen)) return email;
+  return seen ? name : (email.split('@')[0] ?? email);
 }

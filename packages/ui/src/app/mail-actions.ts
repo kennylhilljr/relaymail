@@ -118,7 +118,7 @@ export function createMailActions({ engine, search, queries }: Services) {
   async function lookUp(text: string, shown: () => readonly string[]): Promise<string[]> {
     const query = parseQuery(text);
     const [ranked, labels] = await Promise.all([
-      query.text ? search.search(query.text) : [],
+      query.text ? search.search(query.text, { role: query.role }) : [],
       engine.store.labels.all(),
     ]);
     const found = findThreads(

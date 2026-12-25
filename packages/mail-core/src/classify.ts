@@ -1,5 +1,5 @@
 import type { Category, Message } from './schemas';
-import { withoutQuotedReply } from './text';
+import { ownWords } from './text';
 
 const RECEIPT =
   /\b(receipt|invoice|order (confirm\w*|shipped|#)|your order|booking|payment (received|confirm\w*)|statement|renewal notice)\b/i;
@@ -25,6 +25,6 @@ export function classify(
   if (latest.bulk) return { category: NEWSLETTER.test(latest.text) ? 'newsletter' : 'fyi', focused: false };
 
   const toMe = latest.to.some((address) => mine(address.email));
-  const asks = ASKS.test(withoutQuotedReply(latest.text));
+  const asks = ASKS.test(ownWords(latest.text));
   return { category: toMe && asks ? 'needs-reply' : 'fyi', focused: true };
 }

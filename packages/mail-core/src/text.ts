@@ -37,37 +37,75 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
 
+const WINDOWS = new TextDecoder('windows-1252');
+
+/** The character with this number, as browsers see it. */
+function toCharacter(point: number): string {
+  if (point >= 128 && point < 160) return WINDOWS.decode(Uint8Array.of(point));
+  const isHalf = point >= 0xd800 && point < 0xe000;
+  return point > 0 && point <= 0x10ffff && !isHalf ? String.fromCodePoint(point) : '\u{fffd}';
+}
+
 function decodeEntities(text: string): string {
   return text.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (match, code: string) => {
     if (!code.startsWith('#')) return ENTITIES.get(code) ?? ENTITIES.get(code.toLowerCase()) ?? match;
-    const point = /^#x/i.test(code) ? parseInt(code.slice(2), 16) : Number(code.slice(1));
-    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : '';
+    return toCharacter(/^#x/i.test(code) ? parseInt(code.slice(2), 16) : Number(code.slice(1)));
   });
 }
 
 /** Comments, and tags with content that a browser doesn't show. */
 const HIDDEN = /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<(style|script|title)\b[\s\S]*?(?=<\/\1\b|$)/gi;
 
-/**
- * Plain text for search, previews and prompts. This is not a sanitizer: never render its input.
- * What is never closed runs to the end, as in a browser. A pattern that gave up there instead would search the
- * rest of the message again for every such tag, and one message full of them could keep the server busy for minutes.
- */
-export function htmlToText(html: string): string {
+/** The text of a part that has no quotes in it. */
+function toLines(html: string): string {
   const text = html
-    .replace(HIDDEN, '')
     .replace(/\s+/g, ' ')
     .replace(/<li\b[^>]*(?:>|$)/gi, '\n- ')
     .replace(/<br\b[^>]*(?:>|$)/gi, '\n')
-    .replace(/<\/(p|h[1-6]|ul|ol|table|blockquote)\s*>/gi, '\n\n')
-    .replace(/<\/(div|tr)\s*>/gi, '\n')
+    .replace(/<\/(p|h[1-6]|ul|ol|table)\s*>/gi, '\n\n')
     .replace(/<\/t[dh]\s*>/gi, ' ')
+    // Marks where a block begins or ends. That starts a new line, unless there is nothing on this one yet.
+    .replace(/<\/?(p|h[1-6]|ul|ol|table|tr|div)\b[^>]*(?:>|$)/gi, '\r')
     .replace(/<[a-z!/?][^>]*(?:>|$)/gi, '');
   return decodeEntities(text)
-    .replace(/[^\S\n]+/g, ' ')
-    .replace(/ ?\n ?/g, '\n')
+    .replace(/[^\S\n\r]+/g, ' ')
+    .replace(/(^|\n)(- )?[ \r]+/g, '$1$2')
+    .replace(/[ \r]*\r[ \r]*/g, '\n')
+    .replace(/ \n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+/** Says that a block quotes somebody's mail. Without it the same tag may only indent something. */
+const CITED = /gmail_quote|type=["']?cite/i;
+/** Deeper quotes get no more marks, or a message that is nothing but quotes would become huge. */
+const DEEPEST_QUOTE = 5;
+
+/**
+ * Plain text for search, previews and prompts, with ">" before the lines of quoted mail. This is not a sanitizer:
+ * never render its input. What is never closed runs to the end, as in a browser. A pattern that gave up there
+ * instead would search the rest of the message again for every such tag, and one message full of them could keep the
+ * server busy for minutes.
+ */
+export function htmlToText(html: string): string {
+  const parts: string[] = [];
+  /** Says for every open blockquote whether it quotes mail. */
+  const open: boolean[] = [];
+  let depth = 0;
+  for (const part of html.replace(HIDDEN, '').split(/(<\/?blockquote\b[^>]*(?:>|$))/i)) {
+    if (/^<blockquote\b/i.test(part)) {
+      const isCited = CITED.test(part);
+      open.push(isCited);
+      if (isCited) depth += 1;
+    } else if (/^<\/blockquote\b/i.test(part)) {
+      if (open.pop()) depth -= 1;
+    } else {
+      const text = toLines(part);
+      const mark = '>'.repeat(Math.min(depth, DEEPEST_QUOTE));
+      if (text) parts.push(mark ? text.replace(/^/gm, `${mark} `) : text);
+    }
+  }
+  return parts.join('\n\n');
 }
 
 /** Turns typed text into paragraphs, bullet lists and links. */
@@ -91,8 +129,29 @@ export function textToHtml(text: string): string {
 const QUOTE_START =
   /^(?:>.*|On [\s\S]{5,200}?\bwrote:|-{2,} ?(?:Original|Forwarded) message ?-{2,}|From: .+\n(?:Sent|Date): .+)$/im;
 
-/** Drops the history that mail programs paste under a reply. */
+/** The line above a signature or above what a mailing list adds. */
+const FOOTER = /^(?:-- ?|_{5,}) *$/;
+
+/** Somebody who answers between the quoted lines, or below them, writes after the first line that has a ">". */
+function hasAnswers(history: string): boolean {
+  const intro = /^(?:On [\s\S]{5,200}?\bwrote:\s*)?(?=>)/i.exec(history);
+  // Without the marks nobody can tell the answers from the history.
+  if (!intro) return false;
+  for (const line of history.slice(intro[0].length).split('\n')) {
+    if (FOOTER.test(line)) return false;
+    if (line.trim() !== '' && !line.startsWith('>')) return true;
+  }
+  return false;
+}
+
+/** Drops the history that mail programs paste under a reply, unless there are answers in it. */
 export function withoutQuotedReply(text: string): string {
   const start = text.search(QUOTE_START);
-  return start > 0 ? text.slice(0, start).trimEnd() : text;
+  if (start === -1 || hasAnswers(text.slice(start))) return text;
+  return text.slice(0, start).trimEnd() || text;
+}
+
+/** What the sender wrote, without the history and without the lines that it answers. */
+export function ownWords(text: string): string {
+  return withoutQuotedReply(text).replace(/^>.*$/gm, '').trim() || text;
 }
