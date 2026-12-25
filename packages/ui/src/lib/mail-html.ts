@@ -1,4 +1,4 @@
-import { htmlToText, textToHtml } from '@relaymail/mail-core';
+import { htmlToText, percentDecode, textToHtml } from '@relaymail/mail-core';
 import DOMPurify, { type Config } from 'dompurify';
 import { isTangled } from './tangled';
 
@@ -64,15 +64,6 @@ function isTracker(image: HTMLImageElement): boolean {
  */
 const WINDOW_UNITS = /(\d)[dsl]?v(?:h|b|min|max)\b/gi;
 
-/** Decodes %20 and the like. Text that only looks encoded stays as it is. */
-export function decode(text: string): string {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
-}
-
 /** Somebody who answers between the quoted parts, or below them, writes after the first one. */
 function hasAnswers(body: HTMLElement, quote: Element): boolean {
   const below = body.ownerDocument.createRange();
@@ -102,7 +93,7 @@ function foldQuote(body: HTMLElement): void {
 /** The content id of a picture that came with the message. */
 function contentIdOf(image: HTMLImageElement): string | null {
   const src = image.getAttribute('src')?.trim() ?? '';
-  return /^cid:/i.test(src) ? decode(src.slice(4)) : null;
+  return /^cid:/i.test(src) ? percentDecode(src.slice(4)) : null;
 }
 
 export function cleanMailHtml(
@@ -179,8 +170,8 @@ export function quotableHtml(source: string, copies = NO_PICTURES): string {
   for (const image of root.querySelectorAll('img')) {
     const contentId = contentIdOf(image);
     const copy = contentId === null ? undefined : copies.get(contentId);
-    if (copy !== undefined) image.setAttribute('src', `cid:${copy}`);
-    else if (contentId !== null || isTracker(image)) image.remove();
+    if (isTracker(image) || (contentId !== null && copy === undefined)) image.remove();
+    else if (copy !== undefined) image.setAttribute('src', `cid:${copy}`);
   }
   return root.innerHTML;
 }

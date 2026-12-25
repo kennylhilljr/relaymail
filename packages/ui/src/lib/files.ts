@@ -12,8 +12,3 @@ export async function fileToBase64(file: Blob): Promise<string> {
 export function base64ToBlob(base64: string, type: string): Blob {
   return new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], { type });
 }
-
-/** Image types that are safe to show. SVG in an <img> can't run scripts. */
-export function isImage(mimeType: string): boolean {
-  return /^image\/(?:png|jpe?g|gif|webp|avif|bmp|svg\+xml)$/i.test(mimeType);
-}

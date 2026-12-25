@@ -10,6 +10,7 @@ export * from './engine';
 export * from './id';
 export * from './imap-presets';
 export * from './outbox';
+export { isPicture } from './pictures';
 export * from './schemas';
 export * from './search/query';
 export * from './search/search-index';

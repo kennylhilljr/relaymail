@@ -62,12 +62,27 @@ it('lists a picture as a file unless the text shows it', () => {
     'related',
     part('text/html'),
     part('image/png', { id: 'shown', contentId: 'logo@x', name: 'logo.png' }),
+    part('image/png', { id: 'encoded', contentId: 'map&key@x', name: 'map.png' }),
     part('image/png', { id: 'hidden', contentId: 'scan@x', name: 'scan.png' }),
+    // The reader leaves out backgrounds that come with a message.
+    part('image/png', { id: 'background', contentId: 'paper@x', name: 'paper.png' }),
+    // Browsers can't show this one, and the others are no pictures at all.
+    part('image/heic', { id: 'photo', contentId: 'photo@x', name: 'photo.heic' }),
+    part('application/x-msdownload', { id: 'program', contentId: 'tool@x', name: 'tool.exe' }),
+    part('image/png', { id: 'disguised', contentId: 'bill@x', name: 'bill.exe' }),
   );
-  const { attachments } = show(root, { 'text/html': '<img src="cid:logo@x">' });
+  const html =
+    '<img src="cid:logo@x"><IMG alt="" SRC = \'cid:map&amp;key%40x\'><p style="background: url(cid:paper@x)">' +
+    '<img src="cid:photo@x"><img src=cid:tool@x width=0><img src="cid:bill@x">';
+  const { attachments } = show(root, { 'text/html': html });
   expect(attachments.map(({ id, contentId }) => [id, contentId])).toEqual([
     ['shown', 'logo@x'],
+    ['encoded', 'map&key@x'],
     ['hidden', null],
+    ['background', null],
+    ['photo', null],
+    ['program', null],
+    ['disguised', null],
   ]);
 });
 

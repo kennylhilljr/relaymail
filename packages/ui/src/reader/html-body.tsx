@@ -4,7 +4,6 @@ import { ImageOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useFolders } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
-import { isImage } from '../lib/files';
 import { cleanMailHtml, frameDocument } from '../lib/mail-html';
 import { updateSettings, useSettings } from '../state/settings';
 import { useIsDark } from '../state/theme';
@@ -17,7 +16,7 @@ export function useInlineImages(
   { id, attachments }: { id: string; attachments: readonly Attachment[] },
   load: (file: Attachment) => Promise<string>,
 ): ReadonlyMap<string, string> | undefined {
-  const files = attachments.filter((file) => file.contentId !== null && isImage(file.mimeType));
+  const files = attachments.filter((file) => file.contentId !== null);
   const { data, isError } = useQuery({
     queryKey: ['inline-images', id],
     enabled: files.length > 0,

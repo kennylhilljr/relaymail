@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { picturesIn } from '../pictures';
 import type {
   Account,
   Address,
@@ -271,6 +272,7 @@ export function createGraphAdapter(
       if (isNotFound(error)) return [];
       throw error;
     });
+    const shown = picturesIn(html);
     return files.map((file) => {
       const isMessage = file['@odata.type'] === '#microsoft.graph.itemAttachment';
       return toAttachment(
@@ -281,7 +283,7 @@ export function createGraphAdapter(
           size: file.size,
           contentId: file.contentId?.replace(/^<|>$/g, '') ?? null,
         },
-        html,
+        shown,
       );
     });
   }

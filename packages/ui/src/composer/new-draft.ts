@@ -5,6 +5,7 @@ import {
   formatAddress,
   newId,
   parseAddressList,
+  percentDecode,
   textToHtml,
   type Account,
   type Address,
@@ -13,7 +14,7 @@ import {
   type Message,
 } from '@relaymail/mail-core';
 import { formatFull } from '../lib/format';
-import { decode, quotableHtml } from '../lib/mail-html';
+import { quotableHtml } from '../lib/mail-html';
 
 export function blankDraft(account: Account, fields: Partial<Draft> = {}): Draft {
   return {
@@ -42,7 +43,7 @@ export function mailtoDraft(link: URL, account: Account): Draft {
   const params = new URLSearchParams(link.search.replaceAll('+', '%2B'));
   const fields = new Map([...params].map(([name, value]) => [name.toLowerCase(), value]));
   const draft = blankDraft(account, {
-    to: parseAddressList(decode(link.pathname)).valid.map(withoutName),
+    to: parseAddressList(percentDecode(link.pathname)).valid.map(withoutName),
     cc: parseAddressList(fields.get('cc') ?? '').valid.map(withoutName),
     subject: fields.get('subject') ?? '',
   });

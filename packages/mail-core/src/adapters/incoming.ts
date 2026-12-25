@@ -1,4 +1,5 @@
 import { addressParser, decodeWords } from 'postal-mime';
+import { isPicture, picturesIn } from '../pictures';
 import type { Address, Attachment, Message, OutgoingMessage, RemoteEdit } from '../schemas';
 import { htmlToText, textToHtml } from '../text';
 import { messageIdOf } from './mime';
@@ -81,17 +82,20 @@ export function limitText(text: string, isHtml: boolean, isCut = false): string 
   return isHtml ? `<p><em>${CUT_NOTICE}</em></p>${start}` : `[${CUT_NOTICE}]\n\n${start}`;
 }
 
+/** `shown` has the content ids of the pictures in the text, see `picturesIn`. */
 export function toAttachment(
   { id, name, type, size, contentId }: Pick<MimePart, 'id' | 'name' | 'type' | 'size' | 'contentId'>,
-  html: string | null,
+  shown: ReadonlySet<string>,
 ): Attachment {
+  const clean = cleanName(name);
+  const isShown = contentId !== null && shown.has(contentId) && isPicture(type, clean);
   return {
     id,
-    name: cleanName(name) || (UNNAMED.get(type) ?? 'Unnamed file'),
+    name: clean || (UNNAMED.get(type) ?? 'Unnamed file'),
     mimeType: type || 'application/octet-stream',
     size,
-    // An image that the text doesn't show is listed as a file, or nobody would find it.
-    contentId: contentId && html?.includes(`cid:${contentId}`) ? contentId : null,
+    // What the text doesn't show is listed as a file, or nobody would find it.
+    contentId: isShown ? contentId : null,
   };
 }
 
@@ -109,10 +113,11 @@ export function composeContent(
         .join('\n')
     : null;
   const text = blocks.map((block) => join(block.text).trim() || htmlToText(join(block.html))).join('\n\n');
+  const shown = picturesIn(html ?? '');
   return {
     text: limitText(text.trim(), false, isCut),
     html: html === null ? null : limitText(html, true, isCut),
-    attachments: files.map((file) => toAttachment(file, html)),
+    attachments: files.map((file) => toAttachment(file, shown)),
   };
 }
 

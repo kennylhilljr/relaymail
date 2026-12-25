@@ -46,11 +46,20 @@ function toCharacter(point: number): string {
   return point > 0 && point <= 0x10ffff && !isHalf ? String.fromCodePoint(point) : '\u{fffd}';
 }
 
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   return text.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (match, code: string) => {
     if (!code.startsWith('#')) return ENTITIES.get(code) ?? ENTITIES.get(code.toLowerCase()) ?? match;
     return toCharacter(/^#x/i.test(code) ? parseInt(code.slice(2), 16) : Number(code.slice(1)));
   });
+}
+
+/** Decodes %20 and the like. Text that only looks encoded stays as it is. */
+export function percentDecode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
 }
 
 /** Comments, and tags with content that a browser doesn't show. */

@@ -12,12 +12,10 @@ export function fileIcon({ name, mimeType }: Pick<Attachment, 'name' | 'mimeType
   return File;
 }
 
-/** The files of a message. Pictures that already show in its text are left out. */
+/** The files of a message, without the pictures that show in its text. */
 export function Attachments({ message }: { message: Message }) {
   const { engine, platform } = useRuntime();
-  const files = message.attachments.filter(
-    ({ contentId }) => contentId === null || !message.html?.includes(`cid:${contentId}`),
-  );
+  const files = message.attachments.filter(({ contentId }) => contentId === null);
   if (files.length === 0) return null;
 
   const save = async (file: Attachment) => {

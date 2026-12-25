@@ -1,4 +1,4 @@
-import { htmlToText, type Attachment } from '@relaymail/mail-core';
+import { htmlToText, isPicture, type Attachment } from '@relaymail/mail-core';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from '@tiptap/extension-image';
 import { Placeholder } from '@tiptap/extensions';
@@ -13,7 +13,6 @@ import {
 import { StarterKit } from '@tiptap/starter-kit';
 import { useState } from 'react';
 import { useRuntime } from '../app/runtime-context';
-import { isImage } from '../lib/files';
 import { eventKey } from '../lib/keys';
 import { useUi } from '../state/ui';
 
@@ -45,11 +44,12 @@ const createExtensions = (placeholder: string) => [
   Image.extend({ addNodeView: () => ReactNodeViewRenderer(InlineImage) }).configure({ inline: true }),
 ];
 
-/** Puts pictures that belong to the draft at the cursor. */
+/** Puts pictures that belong to the draft at the cursor. The other files are only attached to it. */
 export function insertImages(view: EditorView, files: readonly Attachment[]): void {
   const { image } = view.state.schema.nodes;
-  for (const file of files) {
-    const node = image?.create({ src: `cid:${file.contentId}`, alt: file.name });
+  for (const { contentId, name } of files) {
+    if (contentId === null) continue;
+    const node = image?.create({ src: `cid:${contentId}`, alt: name });
     if (node) view.dispatch(view.state.tr.replaceSelectionWith(node, false).scrollIntoView());
   }
 }
@@ -90,7 +90,7 @@ export function useMailEditor(options: MailEditorOptions): Editor {
         },
         handlePaste(view, event) {
           const clipboard = event.clipboardData;
-          const images = [...(clipboard?.files ?? [])].filter(({ type }) => isImage(type));
+          const images = [...(clipboard?.files ?? [])].filter(({ type }) => isPicture(type));
           // Office programs add a picture of the text they copy. The text is what people want.
           const text = htmlToText(clipboard?.getData('text/html') ?? '') || clipboard?.getData('text/plain');
           if (images.length === 0 || text || !addImages) return false;
