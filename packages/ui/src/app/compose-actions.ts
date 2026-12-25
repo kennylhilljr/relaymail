@@ -120,8 +120,8 @@ export function createComposeActions({ engine, platform }: Services) {
   async function findMessage(messageId?: string): Promise<{ message: Message; account: Account } | null> {
     const { activeId } = useUi.getState();
     if (activeId === null) return null;
-    const messages = await engine.messages(activeId);
-    const message = messages.find(({ id }) => id === messageId) ?? messages.at(-1);
+    const { messages, hidden } = await engine.conversation(activeId);
+    const message = [...messages, ...hidden].find(({ id }) => id === messageId) ?? messages.at(-1);
     const account = message && engine.accounts.get(message.accountId);
     return account ? { message, account } : null;
   }

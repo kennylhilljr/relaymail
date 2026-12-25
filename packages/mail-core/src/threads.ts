@@ -1,6 +1,7 @@
 import { classify } from './classify';
 import type { Address, Message, Thread } from './schemas';
 import { withoutQuotedReply } from './text';
+import { splitConversation, type FolderMap } from './views';
 
 const SNIPPET_LENGTH = 180;
 
@@ -40,8 +41,14 @@ export function byDate(messages: readonly Message[]): Message[] {
 }
 
 /** Builds the list row. State that no provider knows about is carried over from `previous`. */
-export function buildThread(messages: readonly Message[], myEmail: string, previous?: Thread): Thread {
-  const sorted = byDate(messages);
+export function buildThread(
+  messages: readonly Message[],
+  myEmail: string,
+  folders: FolderMap,
+  previous?: Thread,
+): Thread {
+  const all = byDate(messages);
+  const { messages: sorted } = splitConversation(all, folders);
   const first = sorted[0];
   const latest = sorted.at(-1);
   if (!first || !latest) throw new Error('A thread needs at least one message');
@@ -54,7 +61,7 @@ export function buildThread(messages: readonly Message[], myEmail: string, previ
     snippet: toSnippet(latest.text),
     participants: unique(sorted.map((message) => message.from)),
     recipients: unique([...latest.to, ...latest.cc]),
-    folderIds: [...new Set(sorted.map((message) => message.folderId))],
+    folderIds: [...new Set(all.map((message) => message.folderId))],
     labelIds: [...new Set(sorted.flatMap((message) => message.labelIds))],
     lastMessageAt: latest.sentAt,
     messageCount: sorted.length,

@@ -1,4 +1,4 @@
-import type { Category, Folder, FolderRole, Thread } from './schemas';
+import type { Category, Folder, FolderRole, Message, Thread } from './schemas';
 
 export type InboxTab = 'focused' | 'other' | 'all';
 
@@ -19,12 +19,31 @@ export function hasRole(thread: Thread, role: FolderRole, folders: FolderMap): b
   return thread.folderIds.some((id) => folders.get(id)?.role === role);
 }
 
+function isDiscardFolder(id: string, folders: FolderMap): boolean {
+  const role = folders.get(id)?.role;
+  return role === 'trash' || role === 'spam';
+}
+
 /** Every message is in the trash or marked as spam, so only those two folders show it. */
 export function isDiscarded(thread: Thread, folders: FolderMap): boolean {
-  return thread.folderIds.every((id) => {
-    const role = folders.get(id)?.role;
-    return role === 'trash' || role === 'spam';
-  });
+  return thread.folderIds.every((id) => isDiscardFolder(id, folders));
+}
+
+export interface Conversation {
+  messages: Message[];
+  /** Those in the trash or in spam, while the conversation goes on elsewhere. */
+  hidden: Message[];
+}
+
+/**
+ * Deleted messages and spam take no part in a conversation that goes on elsewhere. Anybody can copy the header that
+ * makes a message join one, so without this rule spam would show up between the messages of people the user trusts.
+ */
+export function splitConversation(messages: readonly Message[], folders: FolderMap): Conversation {
+  const isHidden = ({ folderId }: Message) => isDiscardFolder(folderId, folders);
+  const hidden = messages.filter(isHidden);
+  if (hidden.length === messages.length) return { messages: hidden, hidden: [] };
+  return { messages: messages.filter((message) => !isHidden(message)), hidden };
 }
 
 export function isInInbox(thread: Thread, folders: FolderMap): boolean {

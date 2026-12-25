@@ -122,6 +122,33 @@ describe('threads', () => {
     expect(threadOf(budget)).toMatchObject({ messageCount: thread.messageCount + 1, unreadCount: 2 });
   });
 
+  describe('with a message in Spam', () => {
+    const spam = (): Message => ({
+      ...createDemoArrival(work, 0, clock),
+      threadId: threadOf(budget).id,
+      folderId: 'demo-work/spam',
+    });
+
+    it('goes on as if that message had never joined', async () => {
+      const thread = threadOf(budget);
+      await engine.ingest(work.id, { messages: [spam()] });
+      expect(threadOf(budget)).toEqual({ ...thread, folderIds: [...thread.folderIds, 'demo-work/spam'] });
+    });
+
+    it('leaves it there when the rest is archived, and brings it back when asked', async () => {
+      const { id, threadId } = spam();
+      await engine.ingest(work.id, { messages: [spam()] });
+      const folderOfSpam = async () => (await store.messages.get(id))?.folderId;
+      await engine.act([threadId], { type: 'move', to: { role: 'archive' } });
+      expect(await folderOfSpam()).toBe('demo-work/spam');
+
+      const count = (await engine.messages(threadId)).length;
+      await engine.act([threadId], { type: 'move', to: { role: 'inbox' } }, [id]);
+      expect(await folderOfSpam()).toBe('demo-work/inbox');
+      expect(await engine.messages(threadId)).toHaveLength(count + 1);
+    });
+  });
+
   it('hides a snoozed thread until it is due, then puts it on top', async () => {
     await engine.act([threadOf(budget).id], { type: 'snooze', until: start + 60_000 });
     expect(subjects(inbox)).not.toContain(budget);

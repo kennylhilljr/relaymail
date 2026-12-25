@@ -66,6 +66,35 @@ test('a long name doesn’t push the sender’s address out of sight', async ({ 
   expect(missing).toBeLessThanOrEqual(0);
 });
 
+test('spam stays out of the conversation it claims to belong to', async ({ app, page, server }) => {
+  const fields = {
+    threadId: 'gmail-1/1',
+    from: { name: 'Table service', email: 'pay@evil.example' },
+    subject: 'Re: Dinner on Friday?',
+    text: 'Pay for the table first.',
+    read: false,
+  };
+  server.accounts = [google];
+  server.letters = [{ folder: 'spam', fields }];
+  await app.open();
+  const row = app.thread('Dinner on Friday?');
+  await expect(row).toContainText('Are you free at seven?');
+  await row.click();
+  const messages = app.reader.getByRole('article');
+  await expect(messages).toHaveCount(1);
+  await app.press('r');
+  await expect(app.composer).toContainText('Noor Haddad');
+
+  await expect(app.reader).toContainText('1 message is in Spam');
+  await app.reader.getByRole('button', { name: 'Show', exact: true }).click();
+  const spam = messages.filter({ hasText: 'pay@evil.example' });
+  await expect(spam).toContainText('Pay for the table first.');
+  await spam.getByRole('button', { name: 'More for this message' }).click();
+  await page.getByRole('menuitem', { name: 'Move to Inbox' }).click();
+  await expect(app.reader).not.toContainText('1 message is in Spam');
+  await expect(messages).toHaveCount(2);
+});
+
 test('the message is shown at its full height', async ({ app }) => {
   const frame = await openNewsletter(app);
   const missing = () =>

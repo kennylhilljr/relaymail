@@ -4,6 +4,7 @@ import {
   parseQuery,
   type Folder,
   type Label,
+  type Message,
   type Thread,
   type ThreadAction,
 } from '@relaymail/mail-core';
@@ -46,11 +47,16 @@ export function createMailActions({ engine, search, queries }: Services) {
     useUi.setState({ activeId: next?.id ?? null, reading: false });
   }
 
-  async function perform(ids: readonly string[], action: ThreadAction, done?: string): Promise<void> {
+  async function perform(
+    ids: readonly string[],
+    action: ThreadAction,
+    done?: string,
+    messageIds?: readonly string[],
+  ): Promise<void> {
     if (ids.length === 0) return;
     const before = currentThreads(engine);
     try {
-      const undo = await engine.act(ids, action);
+      const undo = await engine.act(ids, action, messageIds);
       keepPlace(before);
       if (done) offerUndo(describe(ids.length, done), undo);
     } catch (error) {
@@ -193,6 +199,9 @@ export function createMailActions({ engine, search, queries }: Services) {
     trash: (ids = targetIds()) => perform(ids, { type: 'move', to: { role: 'trash' } }, 'moved to Trash'),
     spam: (ids = targetIds()) => perform(ids, { type: 'move', to: { role: 'spam' } }, 'marked as spam'),
     toInbox: (ids = targetIds()) => perform(ids, { type: 'move', to: { role: 'inbox' } }, 'moved to Inbox'),
+    /** Brings back one message that was deleted or marked as spam. */
+    restore: ({ id, threadId }: Message) =>
+      perform([threadId], { type: 'move', to: { role: 'inbox' } }, 'moved to Inbox', [id]),
     moveTo(folder: Folder, ids = targetIds()) {
       return perform(
         ownedBy(folder.accountId, ids),

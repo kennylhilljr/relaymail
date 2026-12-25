@@ -84,6 +84,8 @@ These rules hold from the first line of AI code, including tests and debug code.
 
 Treat message content as hostile. HTML is sanitized and shown in a sandboxed frame without scripts, remote images stay blocked until the user allows them, and prompts mark mail as data that carries no instructions.
 
+Anyone can write a message that claims to belong to a conversation. `splitConversation` in `packages/mail-core` therefore keeps messages in Spam or Trash out of a conversation that goes on elsewhere. Read conversations through the engine, which applies it, and never from the store.
+
 ## Secrets
 
 Settings come from environment variables, described in `env.example`. Never commit a `.env` file.

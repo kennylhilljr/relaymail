@@ -2,9 +2,9 @@ import type {
   Account,
   CollectionName,
   Collections,
+  Conversation,
   Label,
   MailEngine,
-  Message,
   OutboxItem,
   StoredTypes,
   SyncState,
@@ -17,7 +17,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useRuntime } from './runtime-context';
 
 export const messagesQuery = (engine: MailEngine, threadId: string) =>
-  queryOptions({ queryKey: ['messages', threadId], queryFn: () => engine.messages(threadId) });
+  queryOptions({ queryKey: ['messages', threadId], queryFn: () => engine.conversation(threadId) });
 
 /** Cached reads are dropped as soon as the engine changes what they were read from. */
 export function connectQueries(engine: MailEngine, queries: QueryClient): void {
@@ -105,7 +105,7 @@ export function useLabels(): ReadonlyMap<string, Label> {
   return useMemo(() => new Map(labels.map((label) => [label.id, label])), [labels]);
 }
 
-export function useMessages(threadId: string): readonly Message[] | undefined {
+export function useConversation(threadId: string): Conversation | undefined {
   const { engine } = useRuntime();
   return useQuery(messagesQuery(engine, threadId)).data;
 }

@@ -1,7 +1,7 @@
-import { CategorySchema, type Category, type Thread } from '@relaymail/mail-core';
-import { ChevronDown, Clock, Forward, Pencil, Reply, ReplyAll } from 'lucide-react';
+import { byDate, CategorySchema, type Category, type Message, type Thread } from '@relaymail/mail-core';
+import { ChevronDown, Clock, EyeOff, Forward, Pencil, Reply, ReplyAll } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { useCollection, useLabels, useMessages } from '../app/queries';
+import { useCollection, useConversation, useFolders, useLabels } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { LabelChip } from '../components/tinted';
 import { Button } from '../components/ui/button';
@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
 import { Composer } from '../composer/composer';
-import { CATEGORY_NAMES, formatUpcoming } from '../lib/format';
+import { CATEGORY_NAMES, formatUpcoming, plural } from '../lib/format';
 import { useNow } from '../lib/use-now';
 import { useUi } from '../state/ui';
 import { MessageCard } from './message-card';
@@ -102,11 +102,14 @@ interface ConversationProps {
 /** Give it the thread's id as its React key, so every conversation starts with a clean state. */
 export function Conversation({ thread, showBack }: ConversationProps) {
   const { actions } = useRuntime();
-  const messages = useMessages(thread.id);
+  const loaded = useConversation(thread.id);
+  const messages = loaded?.messages;
+  const folders = useFolders();
   const labels = useLabels();
   const now = useNow();
   const scroller = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [showsHidden, setShowsHidden] = useState(false);
 
   // Decided when a message first shows up, so marking it as read doesn't fold it.
   const added = messages?.filter(({ id }) => !open.has(id)) ?? [];
@@ -116,6 +119,10 @@ export function Conversation({ thread, showBack }: ConversationProps) {
       new Map([...open, ...added.map((message) => [message.id, !message.read || message === last] as const)]),
     );
   }
+
+  const hidden = loaded?.hidden ?? [];
+  const folderOf = ({ folderId }: Message) => folders.get(folderId)?.name ?? 'Trash';
+  const listed = showsHidden && messages ? byDate([...messages, ...hidden]) : messages;
 
   const isLoaded = messages !== undefined;
   useLayoutEffect(() => {
@@ -174,12 +181,26 @@ export function Conversation({ thread, showBack }: ConversationProps) {
             </Button>
           </div>
         )}
-        {messages?.map((message) => {
-          const isOpen = open.get(message.id) ?? false;
+        {hidden.length > 0 && (
+          <div className="flex items-center gap-2 border-t bg-muted px-5 py-2">
+            <EyeOff className="size-4 text-muted-foreground" aria-hidden />
+            <span className="flex-1">
+              {plural(hidden.length, 'message is', 'messages are')} in{' '}
+              {[...new Set(hidden.map(folderOf))].join(' and ')}, not in this conversation
+            </span>
+            <Button size="sm" variant="outline" onClick={() => setShowsHidden(!showsHidden)}>
+              {showsHidden ? 'Hide' : 'Show'}
+            </Button>
+          </div>
+        )}
+        {listed?.map((message) => {
+          const isHidden = hidden.includes(message);
+          const isOpen = open.get(message.id) ?? isHidden;
           return (
             <MessageCard
               key={message.id}
               message={message}
+              hiddenIn={isHidden ? folderOf(message) : null}
               isOpen={isOpen}
               onToggle={() => setOpen(new Map(open).set(message.id, !isOpen))}
             />

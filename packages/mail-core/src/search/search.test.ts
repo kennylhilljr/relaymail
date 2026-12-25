@@ -15,7 +15,7 @@ const index = new SearchIndex();
 beforeAll(() => {
   for (const messages of mailbox.threads) {
     const account = mailbox.accounts.find(({ id }) => id === messages[0]!.accountId)!;
-    const thread = buildThread(messages, account.email);
+    const thread = buildThread(messages, account.email, folders);
     threads.set(thread.id, thread);
     index.upsert([toSearchDoc(thread, messages)]);
   }
@@ -50,7 +50,7 @@ describe('search', () => {
     const sample = mailbox.threads[0]![0]!;
     const messages = texts.map((text, at) => ({ ...sample, id: String(at), sentAt: at, text }));
     const small = new SearchIndex();
-    small.upsert([toSearchDoc(buildThread(messages, ''), messages)]);
+    small.upsert([toSearchDoc(buildThread(messages, '', folders), messages)]);
     expect(await small.search('reykjavik')).toHaveLength(1);
   });
 

@@ -38,6 +38,7 @@ import {
 } from './store/types';
 import { htmlToText } from './text';
 import { buildThread, byDate } from './threads';
+import { splitConversation, type Conversation } from './views';
 
 export type ChangeKind = CollectionName | 'settings' | 'sync';
 
@@ -204,8 +205,12 @@ export class MailEngine {
     return this.#threads.get(id);
   }
 
+  async conversation(threadId: string): Promise<Conversation> {
+    return splitConversation(byDate(await this.store.messagesInThreads([threadId])), this.#folders);
+  }
+
   async messages(threadId: string): Promise<Message[]> {
-    return byDate(await this.store.messagesInThreads([threadId]));
+    return (await this.conversation(threadId)).messages;
   }
 
   syncState(accountId: string): SyncState {
@@ -216,8 +221,11 @@ export class MailEngine {
     return this.#adapter(message.accountId).fetchAttachment(message.id, attachment);
   }
 
-  /** Applies an action to whole threads and returns the function that takes it back. */
-  act(threadIds: readonly string[], action: ThreadAction): Promise<Undo> {
+  /**
+   * Applies an action to whole conversations and returns the function that takes it back. With `messageIds` it only
+   * changes those messages, which can also be hidden ones.
+   */
+  act(threadIds: readonly string[], action: ThreadAction, messageIds?: readonly string[]): Promise<Undo> {
     return this.#exclusive(async () => {
       const oldThreads = threadIds.flatMap((id) => this.#threads.get(id) ?? []);
       const before = await this.store.messagesInThreads(oldThreads.map((thread) => thread.id));
@@ -225,9 +233,15 @@ export class MailEngine {
       const after: Message[] = [];
       const threads = oldThreads.map((thread) => {
         const account = this.#account(thread.accountId);
-        const edited = editMessages(byDate(groups.get(thread.id) ?? []), action, account, this.#folders);
-        after.push(...edited);
-        return buildThread(edited, account.email, editThread(thread, action));
+        const all = byDate(groups.get(thread.id) ?? []);
+        const chosen = messageIds
+          ? all.filter(({ id }) => messageIds.includes(id))
+          : splitConversation(all, this.#folders).messages;
+        const edited = editMessages(chosen, action, account, this.#folders);
+        const byId = new Map(edited.map((message) => [message.id, message]));
+        const messages = all.map((message) => byId.get(message.id) ?? message);
+        after.push(...messages);
+        return buildThread(messages, account.email, this.#folders, editThread(thread, action));
       });
       await this.#commit(before, after, threads);
       return () => this.#undo({ threads: oldThreads, messages: before }, { threads, messages: after });
@@ -251,7 +265,8 @@ export class MailEngine {
         const became = after.threads[index];
         const messages = groups.get(was.id);
         if (!now || !became || !messages) return [];
-        return buildThread(messages, this.#account(was.accountId).email, revertThread(now, was, became));
+        const { email } = this.#account(was.accountId);
+        return buildThread(messages, email, this.#folders, revertThread(now, was, became));
       });
       await this.#commit(current, restored, threads);
     });
@@ -505,6 +520,7 @@ export class MailEngine {
         return buildThread(
           messages,
           account.email,
+          this.#folders,
           previous && woken.has(id) ? { ...previous, snoozedUntil: null } : previous,
         );
       });

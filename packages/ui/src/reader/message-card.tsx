@@ -1,5 +1,5 @@
 import { displayName, formatAddress, type Address, type Message } from '@relaymail/mail-core';
-import { ChevronDown, Ellipsis, Forward, Reply, ReplyAll } from 'lucide-react';
+import { ChevronDown, Ellipsis, Forward, Inbox, Reply, ReplyAll } from 'lucide-react';
 import { useMyEmails } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { Avatar } from '../components/tinted';
@@ -69,15 +69,22 @@ function Delivery({ message, mine }: { message: Message; mine: ReadonlySet<strin
 
 interface MessageCardProps {
   message: Message;
+  /** Where a message is that isn't part of the conversation, such as Spam. */
+  hiddenIn: string | null;
   isOpen: boolean;
   onToggle: () => void;
 }
 
-export function MessageCard({ message, isOpen, onToggle }: MessageCardProps) {
+export function MessageCard({ message, hiddenIn, isOpen, onToggle }: MessageCardProps) {
   const { actions } = useRuntime();
   const mine = useMyEmails();
   const { from, html, text, sentAt } = message;
   const name = displayName(from);
+  const place = hiddenIn !== null && (
+    <span className="shrink-0 rounded-[5px] border border-input px-1.5 text-[11px] font-medium text-muted-foreground">
+      {hiddenIn}
+    </span>
+  );
 
   if (!isOpen) {
     return (
@@ -91,6 +98,7 @@ export function MessageCard({ message, isOpen, onToggle }: MessageCardProps) {
           <Avatar person={from} className="size-7 text-[11px]" />
           <span className="w-32 shrink-0 truncate font-medium">{name}</span>
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{text.slice(0, 200)}</span>
+          {place}
           <MessageTime sentAt={sentAt} />
         </button>
       </article>
@@ -118,7 +126,8 @@ export function MessageCard({ message, isOpen, onToggle }: MessageCardProps) {
           <Delivery message={message} mine={mine} />
         </div>
         <div className="flex h-7 shrink-0 items-center">
-          <span className="mr-1.5">
+          <span className="mr-1.5 flex items-center gap-2">
+            {place}
             <MessageTime sentAt={sentAt} />
           </span>
           <IconButton label="Reply" size="icon-sm" onClick={() => void actions.reply('reply', message.id)}>
@@ -140,6 +149,11 @@ export function MessageCard({ message, isOpen, onToggle }: MessageCardProps) {
               <DropdownMenuItem onSelect={() => void actions.forward(message.id)}>
                 <Forward /> Forward
               </DropdownMenuItem>
+              {hiddenIn !== null && (
+                <DropdownMenuItem onSelect={() => void actions.restore(message)}>
+                  <Inbox /> Move to Inbox
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
