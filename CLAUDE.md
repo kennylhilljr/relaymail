@@ -11,7 +11,7 @@ An email client for the browser and macOS. The same React UI runs in both. AI fe
 | `apps/api`           | Hono server the web app relies on for anything a page can't do safely.    |
 | `packages/ui`        | Every screen and component, plus the theme. Both apps mount its `App`.    |
 | `packages/mail-core` | Mail schemas, storage, search and provider adapters.                      |
-| `packages/ai-core`   | Schemas of the AI settings. All other AI code will go here too.           |
+| `packages/ai-core`   | AI settings, prompts, and picking the mail that fits a model's context.   |
 | `packages/platform`  | The `Platform` interface. Types only.                                     |
 | `packages/config`    | Shared TypeScript and ESLint settings.                                    |
 | `e2e`                | Playwright tests that drive a production build of the web app.            |
