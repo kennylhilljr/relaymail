@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@hono/node-server": "catalog:",
+    "@relaymail/ai-core": "workspace:*",
     "@relaymail/mail-core": "workspace:*",
     "@relaymail/platform": "workspace:*",
     "hono": "catalog:",

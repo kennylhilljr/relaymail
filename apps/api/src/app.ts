@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { ApiKeySchema, HostError, HostPolicySchema, PageRequestSchema } from '@relaymail/ai-core/host';
 import { describeError, ImapSettingsSchema, OPERATIONS, runOperation } from '@relaymail/mail-core';
 import { systemClock, type Clock } from '@relaymail/mail-core/providers';
 import type { MailHostStatus } from '@relaymail/platform';
@@ -11,6 +12,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import { createAccounts } from './accounts';
+import { createAiProxy } from './ai';
 import { isLoopback, type ApiConfig } from './config';
 import { askPassword, onlyOwnPage } from './guard';
 import type { Network } from './imap/connection';
@@ -25,12 +27,17 @@ const LARGEST_REQUEST = 60 * 1024 * 1024;
 
 const ProviderSchema = z.enum(['gmail', 'microsoft']);
 const OperationSchema = z.enum(OPERATIONS);
+const AiProviderSchema = PageRequestSchema.shape.provider;
+const NewKeySchema = z.object({ key: ApiKeySchema });
 
 /** 401 is left out on purpose, because it makes the browser ask for the access password. */
 const STATUS_CODES: Readonly<Record<string, ContentfulStatusCode>> = {
   'sign-in-needed': 403,
   'sync-expired': 410,
   'change-rejected': 422,
+  'local-only': 403,
+  'not-allowed': 403,
+  'no-key': 403,
   unreachable: 503,
 };
 
@@ -70,21 +77,16 @@ export function createApp({
   log = () => undefined,
 }: AppServices): Hono {
   const signIn = createSignIn(config, fetch, clock);
+  const vault = config.masterKey && database ? openVault(database, config.masterKey) : null;
   const accounts =
-    config.masterKey && database
-      ? createAccounts({
-          vault: openVault(database, config.masterKey),
-          sendOnce: createSentLog(database, clock),
-          signIn,
-          fetch,
-          clock,
-          network,
-        })
+    vault && database
+      ? createAccounts({ vault, sendOnce: createSentLog(database, clock), signIn, fetch, clock, network })
       : null;
   const needAccounts = () => {
     if (!accounts) throw new Error('The RelayMail server has no master key, so it can’t keep accounts.');
     return accounts;
   };
+  const ai = createAiProxy(vault, fetch);
 
   const app = new Hono();
   app.get('/api/health', (c) => c.json({ ok: true }));
@@ -127,6 +129,30 @@ export function createApp({
     const adapter = needAccounts().adapter(c.req.param('id'));
     return c.json(await runOperation(adapter, operation, await readBody(c)));
   });
+
+  app.get('/api/ai/policy', (c) => c.json({ policy: ai.policy() }));
+
+  app.put('/api/ai/policy', async (c) => {
+    ai.setPolicy(HostPolicySchema.parse(await readBody(c)));
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/ai/keys', (c) => c.json(ai.keys()));
+
+  app.put('/api/ai/keys/:provider', async (c) => {
+    const { key } = NewKeySchema.parse(await readBody(c));
+    ai.setKey(AiProviderSchema.parse(c.req.param('provider')), key);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/api/ai/keys/:provider', (c) => {
+    ai.removeKey(AiProviderSchema.parse(c.req.param('provider')));
+    return c.json({ ok: true });
+  });
+
+  app.post('/api/ai/request', async (c) =>
+    ai.send(PageRequestSchema.parse(await readBody(c)), c.req.raw.signal),
+  );
 
   /** Ends a sign-in where it began, in the web page or in the Mac app. */
   function leave(c: Context, startedIn: string, result: { id: string } | { code: string }): Response {
@@ -194,7 +220,10 @@ export function createApp({
       const message = 'The RelayMail server did not understand this request.';
       return c.json({ error: { code: 'failed', message } }, 400);
     }
-    const problem = describeError(error);
+    const problem =
+      error instanceof HostError
+        ? { error: { code: error.code, message: error.message } }
+        : describeError(error);
     log('request-failed', { path: c.req.path, code: problem.error.code, name: error.name });
     return c.json(problem, STATUS_CODES[problem.error.code] ?? 502);
   });

@@ -11,7 +11,7 @@ export interface AiHostPolicy {
   ollamaBaseUrl: string;
 }
 
-/** Why a request got no answer. `no-host`: cloud models need the RelayMail server, which can't be reached. */
+/** Why a request got no answer. `no-host`: only the RelayMail server could send it, and that can't be reached. */
 export type HostErrorCode = 'local-only' | 'not-allowed' | 'no-key' | 'unreachable' | 'no-host';
 
 export interface AiKeys {

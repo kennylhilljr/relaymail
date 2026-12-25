@@ -1,6 +1,7 @@
 import type { AiHostPolicy, AiProviderId, HostErrorCode } from '@relaymail/platform';
 import { z } from 'zod';
 import type { CloudProviderId } from './catalog';
+import { ProviderIdSchema } from './schemas';
 
 /**
  * What a host needs to enforce the AI policy itself, below the UI. Nothing in here may import the AI SDK. The Mac
@@ -83,6 +84,20 @@ export const CLOUD_APIS: Record<CloudProviderId, CloudApi> = {
   },
 };
 
+/** The header that carries a key. For Ollama that is the token of a server that asks for one. */
+export function authorize(provider: AiProviderId, key: string): [header: string, value: string] {
+  return provider === 'ollama' ? ['authorization', `Bearer ${key}`] : CLOUD_APIS[provider].authorize(key);
+}
+
+/** The headers of a request that a host passes on. */
+export const PASSED_HEADERS = ['content-type', 'accept', 'anthropic-version', 'anthropic-beta'] as const;
+
+/** A key as people paste it. A header takes nothing but printable ASCII. */
+export const ApiKeySchema = z
+  .string()
+  .trim()
+  .regex(/^[!-~]{1,4000}$/, 'A key is one long word without spaces or accents.');
+
 const OLLAMA_PATHS: Record<'GET' | 'POST', readonly string[]> = {
   GET: ['/api/tags', '/api/version'],
   POST: ['/api/show', '/api/pull', '/api/chat', '/api/embed'],
@@ -148,3 +163,16 @@ export async function refusalFor(
   if (!response.ok) return 'local-only';
   return ShowSchema.parse(await response.json()).remote_host ? 'local-only' : null;
 }
+
+/** What a web page asks the RelayMail server to send. */
+export const PageRequestSchema = z.object({
+  provider: ProviderIdSchema,
+  method: z.string(),
+  url: z.url(),
+  headers: z.record(z.string(), z.string()),
+  body: z.string().nullable(),
+});
+export type PageRequest = z.infer<typeof PageRequestSchema>;
+
+/** Where the RelayMail server puts the status of the answer. Its own status says whether it sent the request at all. */
+export const STATUS_HEADER = 'x-relaymail-status';

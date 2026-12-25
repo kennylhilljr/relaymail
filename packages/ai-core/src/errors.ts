@@ -8,7 +8,7 @@ const MESSAGES = {
   'ollama-unreachable': "Can't reach Ollama. Check that it is running.",
   'no-model': 'Ollama has no model that can write yet. Download one in Settings.',
   'model-missing': "This model isn't available. Choose another one in Settings.",
-  'no-host': "Cloud models need the RelayMail server, and it isn't running.",
+  'no-host': "This needs the RelayMail server, and it isn't running.",
   'no-key': 'This provider needs an API key. Add it in Settings.',
   'key-rejected': 'The key was not accepted. Check it in Settings.',
   offline: "Can't reach the provider. Check your connection.",
