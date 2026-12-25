@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { createRequester, limitRequests } from './request';
-import { SignInNeededError, UnreachableError } from './types';
+import { SignInNeededError, UncertainError, UnreachableError } from './types';
 
 /** Answers with these one after another. A status of 0 means the connection broke. */
 function server(...answers: { status: number; reason?: string; wait?: string }[]) {
@@ -39,7 +39,7 @@ it('never sends mail twice when it can’t tell whether the first try arrived', 
   const once = { repeatable: false };
   for (const status of [0, 502]) {
     const { request, calls } = server({ status });
-    await expect(request('https://mail.example', {}, once)).rejects.toThrow('Check your Sent folder');
+    await expect(request('https://mail.example', {}, once)).rejects.toBeInstanceOf(UncertainError);
     expect(calls()).toBe(1);
   }
   // A server that is too busy hasn't sent anything.

@@ -24,7 +24,13 @@ import {
   type Clock,
   type SendRequest,
 } from './request';
-import { ChangeRejectedError, SyncExpiredError, type Identity, type MailAdapter } from './types';
+import {
+  ChangeRejectedError,
+  SyncExpiredError,
+  UncertainError,
+  type Identity,
+  type MailAdapter,
+} from './types';
 
 export const GMAIL_ORIGIN = 'https://gmail.googleapis.com';
 const API = `${GMAIL_ORIGIN}/gmail/v1/users/me`;
@@ -474,7 +480,10 @@ export function createGmailAdapter(
         if (thread && isNotFound(error)) return upload(null);
         throw error;
       });
-      const { id, threadId } = await readJson(response, ReferenceSchema);
+      const { id, threadId } = await readJson(response, ReferenceSchema).catch(() => {
+        // Gmail has taken it, and only the end of the answer is missing.
+        throw new UncertainError();
+      });
       try {
         return await toMessage(await get(`messages/${id}?format=full`, MessageSchema, UNITS.message));
       } catch {

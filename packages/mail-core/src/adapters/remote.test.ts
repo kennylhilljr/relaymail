@@ -1,7 +1,13 @@
 import { expect, it } from 'vitest';
 import type { MailChange, SyncPage } from '../schemas';
 import { createRemoteAdapter, describeError, runOperation, type CallServer } from './remote';
-import { SignInNeededError, SyncExpiredError, UnreachableError, type MailAdapter } from './types';
+import {
+  SignInNeededError,
+  SyncExpiredError,
+  UncertainError,
+  UnreachableError,
+  type MailAdapter,
+} from './types';
 
 const page: SyncPage = { messages: [], removed: [], edits: [], cursor: 'next', more: false };
 const change: MailChange = { type: 'read', messageIds: ['a/1'], read: true };
@@ -29,7 +35,12 @@ it('passes requests and answers through', async () => {
 });
 
 it('keeps the kind of an error, because the engine acts on it', async () => {
-  const errors = [new SignInNeededError(), new SyncExpiredError(), new UnreachableError('Busy')];
+  const errors = [
+    new SignInNeededError(),
+    new SyncExpiredError(),
+    new UnreachableError('Busy'),
+    new UncertainError(),
+  ];
   for (const error of errors) {
     const failed = overJson({ sync: async () => Promise.reject(error) }).sync(null);
     await expect(failed).rejects.toBeInstanceOf(error.constructor);

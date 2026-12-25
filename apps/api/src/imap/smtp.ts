@@ -1,5 +1,4 @@
-import { UnreachableError } from '@relaymail/mail-core';
-import { LOST_WHILE_SENDING } from '@relaymail/mail-core/providers';
+import { UncertainError, UnreachableError } from '@relaymail/mail-core';
 import type { ImapServers, MailServer } from '@relaymail/platform';
 import SMTPConnection, { type SMTPConnectionSendInfo } from 'nodemailer/lib/smtp-connection';
 import { isLoopback } from '../config';
@@ -22,7 +21,7 @@ function explainSending(error: unknown, host: string): Error {
   if (reply) return new Error(`${host} refused this message: ${reply}`);
   // The library compares the size with the limit of the server before it sends anything.
   if (detailOf(error, 'code') === 'EMESSAGE') return new Error(`This message is too large for ${host}.`);
-  return new Error(LOST_WHILE_SENDING);
+  return new UncertainError();
 }
 
 /** Connects, signs in and runs one job. Every error that isn't the job's own means that nothing was sent. */

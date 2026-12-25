@@ -175,7 +175,7 @@ export const OutboxItemSchema = z.object({
   state: z.enum(['queued', 'sending', 'failed']),
   /** What went wrong the last time. A message that is still queued waits for a connection. */
   error: z.string().nullable(),
-  /** The last try got no answer, so the message may have gone out all the same. */
+  /** Nobody can tell how the last try ended, so the message may have gone out all the same. */
   isUncertain: z.boolean().optional(),
 });
 export type OutboxItem = z.infer<typeof OutboxItemSchema>;

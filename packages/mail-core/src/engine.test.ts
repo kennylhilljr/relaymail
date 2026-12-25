@@ -3,6 +3,7 @@ import {
   ChangeRejectedError,
   SignInNeededError,
   SyncExpiredError,
+  UncertainError,
   UnreachableError,
   type MailAdapter,
 } from './adapters/types';
@@ -26,7 +27,7 @@ let apply: MailAdapter['apply'];
 /** Stands in for the demo provider's own sync when a test sets it. */
 let sync: MailAdapter['sync'] | null;
 /** What happens to a message instead of being sent. */
-let offline: UnreachableError | null;
+let offline: Error | null;
 /** The ids of the messages that were handed to the provider. */
 let sent: string[];
 
@@ -570,6 +571,22 @@ describe('sending', () => {
     await engine.tick();
     expect(await engine.outbox.cancel(id)).toMatchObject({ isUncertain: true });
   });
+
+  it.each([
+    { error: new Error('Nobody has this address.'), isUncertain: false },
+    { error: new UncertainError(), isUncertain: true },
+  ])(
+    'tells a refused message from one that may have gone out: $isUncertain',
+    async ({ error, isUncertain }) => {
+      offline = error;
+      await engine.outbox.queue(draftTo('jonas@fjordfreight.example'), { sendAt: start, scheduled: false });
+      clock = start + 1000;
+      await engine.tick();
+      expect(await store.outbox.all()).toMatchObject([
+        { state: 'failed', error: error.message, isUncertain },
+      ]);
+    },
+  );
 
   it('never offers to send a message again because its copy could not be stored', async () => {
     await engine.outbox.queue(draftTo('jonas@fjordfreight.example'), { sendAt: start, scheduled: false });

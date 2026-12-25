@@ -1,5 +1,6 @@
+import type { BrowserContext, Page } from '@playwright/test';
 import { App, expect, test } from './app';
-import { google, PIXEL } from './server';
+import { google, PIXEL, type FakeServer } from './server';
 
 async function write(app: App, subject: string): Promise<void> {
   await app.press('c');
@@ -10,6 +11,17 @@ async function write(app: App, subject: string): Promise<void> {
   await app.composer.getByLabel('Message').click();
   await app.page.keyboard.type('See you at eight.');
 }
+
+async function openAnotherTab(context: BrowserContext, server: FakeServer): Promise<App> {
+  const other = new App(await context.newPage());
+  await other.page.route('**/api/**', (route) => server.answer(route));
+  await other.open();
+  return other;
+}
+
+/** Whether the browser would ask before it closes the page. */
+const asksBeforeClosing = (page: Page) =>
+  page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
 
 test('a message can be taken back, and goes out when it is not', async ({ app, page }) => {
   const settings = await app.openSettings('Mail');
@@ -69,9 +81,7 @@ test('a message without an answer may have gone out, and is not called sent', as
   const waiting = page.getByText('Your message goes out when there is a connection.');
   await expect(waiting).toBeVisible({ timeout: 20_000 });
 
-  const second = new App(await context.newPage());
-  await second.page.route('**/api/**', (route) => server.answer(route));
-  await second.open();
+  const second = await openAnotherTab(context, server);
   await second.press('g', 'c');
   const item = second.page.getByRole('listitem').filter({ hasText: 'Breakfast on Friday' });
   await item.getByRole('button', { name: 'Edit' }).click();
@@ -79,6 +89,37 @@ test('a message without an answer may have gone out, and is not called sent', as
   await expect(second.page.getByText('this message may have gone out')).toBeVisible();
   await expect(waiting).toBeHidden({ timeout: 5000 });
   await expect(page.getByText('Message sent')).toHaveCount(0);
+});
+
+test('an edit that comes too late does not hide that the message still waits', async ({
+  app,
+  page,
+  server,
+}) => {
+  await page.clock.install();
+  server.accounts = [google];
+  await app.open();
+  await write(app, 'Breakfast on Friday');
+  await app.composer.getByLabel('From').selectOption({ label: 'Kim Rivera (kim@example.com)' });
+  server.isRunning = false;
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  const waiting = page.getByText('Your message goes out when there is a connection.');
+  await expect(waiting).toBeVisible({ timeout: 20_000 });
+
+  // The next try reaches the server, and then the connection breaks again.
+  let breakOff: () => void = () => undefined;
+  server.delivery = new Promise((resolve) => (breakOff = resolve));
+  server.isRunning = true;
+  await app.press('g', 'c');
+  await page.clock.fastForward(31_000);
+  await expect(waiting).toBeHidden();
+  await expect.poll(() => server.sent.length).toBe(1);
+  const item = page.getByRole('listitem').filter({ hasText: 'Breakfast on Friday' });
+  await item.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByText('Too late, the message is being sent…')).toBeVisible();
+  server.isRunning = false;
+  breakOff();
+  await expect(waiting).toBeVisible();
 });
 
 test('a reply that is started in the list opens in sight, however long the message is', async ({
@@ -250,7 +291,11 @@ test('a message that waits for a connection is not forgotten when the page is lo
   await (await question).dismiss();
 });
 
-test('a scheduled message that could not be sent says so', async ({ app, page, server }) => {
+test('a scheduled message that could not be sent says so, and can be sent again', async ({
+  app,
+  page,
+  server,
+}) => {
   server.accounts = [google];
   server.refusal = 'Nobody has this address.';
   await app.open();
@@ -263,9 +308,19 @@ test('a scheduled message that could not be sent says so', async ({ app, page, s
   await item.getByRole('button', { name: 'Send now' }).click();
   await expect(page.getByText('“Good morning” was not sent')).toBeVisible();
   await expect(page.getByText('Nobody has this address. The message is under Scheduled.')).toBeVisible();
+
+  server.refusal = null;
+  await item.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('Message sent')).toBeVisible();
 });
 
-test('the browser asks before it closes a tab whose message has not left yet', async ({ app, page }) => {
+test('the browser asks before it closes a tab while a message has not left yet', async ({
+  app,
+  page,
+  server,
+  context,
+}) => {
+  const other = await openAnotherTab(context, server);
   await write(app, 'Breakfast on Friday');
   await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
@@ -274,8 +329,10 @@ test('the browser asks before it closes a tab whose message has not left yet', a
   const dialog = await question;
   expect(dialog.type()).toBe('beforeunload');
   await dialog.dismiss();
+  await expect.poll(() => asksBeforeClosing(other.page)).toBe(true);
 
   await expect(page.getByText('Message sent')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => asksBeforeClosing(other.page)).toBe(false);
   await page.close({ runBeforeUnload: true });
   await expect.poll(() => page.isClosed()).toBe(true);
 });

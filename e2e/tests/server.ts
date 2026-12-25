@@ -111,7 +111,8 @@ export class FakeServer {
     const { pathname } = new URL(request.url());
     const json = (body: object) => route.fulfill({ json: body });
     // Whatever runs at the address instead answers with a web page.
-    if (!this.isRunning) return route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
+    const breakOff = () => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
+    if (!this.isRunning) return breakOff();
     if (pathname === '/api/status') return json({ problem: null, signIns: ['gmail'] });
     if (pathname === '/api/oauth/gmail/start') {
       this.accounts = [google];
@@ -140,6 +141,7 @@ export class FakeServer {
       if (this.refusal) return json({ error: { code: 'change-rejected', message: this.refusal } });
       this.sent.push(mail);
       await this.delivery;
+      if (!this.isRunning) return breakOff();
       const { subject } = mail;
       return json({ message: message(accountId, `sent-${this.sent.length}`, 'sent', { subject }) });
     }

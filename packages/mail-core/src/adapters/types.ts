@@ -40,6 +40,16 @@ export class SignInNeededError extends Error {
   }
 }
 
+/** The message may have gone out, so only the user can decide whether to send it again. */
+export class UncertainError extends Error {
+  override name = 'UncertainError';
+  constructor(
+    message = 'The connection broke while this was being sent. Check your Sent folder before you try again.',
+  ) {
+    super(message);
+  }
+}
+
 /** The provider no longer knows the cursor, so the account has to be fetched from the beginning. */
 export class SyncExpiredError extends Error {
   override name = 'SyncExpiredError';

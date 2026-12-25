@@ -1,4 +1,4 @@
-import { UnreachableError } from './adapters/types';
+import { UncertainError, UnreachableError } from './adapters/types';
 import { newId } from './id';
 import type { Draft, OutboxItem } from './schemas';
 import type { Collection } from './store/types';
@@ -103,7 +103,7 @@ export class Outbox {
       const next: Partial<OutboxItem> =
         error instanceof UnreachableError
           ? { sendAt: this.#options.now() + RETRY_MS, isUncertain: error.mayHaveArrived }
-          : { state: 'failed', isUncertain: false };
+          : { state: 'failed', isUncertain: error instanceof UncertainError };
       await this.#save({ ...item, ...next, error: reason });
     }
   }

@@ -1,3 +1,4 @@
+import type { OutboxItem } from '@relaymail/mail-core';
 import { CalendarClock, Pencil, Send, TriangleAlert } from 'lucide-react';
 import { useWaitingMail } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
@@ -8,9 +9,14 @@ import { formatUpcoming } from '../lib/format';
 import { useNow } from '../lib/use-now';
 import { recipientNames } from './draft-list';
 
+function statusOf({ state, error, isUncertain, sendAt }: OutboxItem, now: number): string {
+  if (state === 'failed') return isUncertain ? 'May not have been sent' : 'Not sent';
+  return error ? 'Waiting for a connection' : formatUpcoming(sendAt, now);
+}
+
 /** Messages that wait for their time, and messages that could not be sent. */
 export function OutboxList() {
-  const { actions, engine } = useRuntime();
+  const { actions } = useRuntime();
   const now = useNow();
   const items = useWaitingMail().toSorted((a, b) => a.sendAt - b.sendAt);
   if (items.length === 0) {
@@ -31,13 +37,7 @@ export function OutboxList() {
           <li key={item.id} className="border-b px-4 py-2.5">
             <div className="flex items-baseline gap-2">
               <span className="truncate">{recipientNames(item.draft)}</span>
-              <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                {item.state === 'failed'
-                  ? 'Not sent'
-                  : item.error
-                    ? 'Waiting for a connection'
-                    : formatUpcoming(item.sendAt, now)}
-              </span>
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">{statusOf(item, now)}</span>
             </div>
             <div className="truncate font-medium">{item.draft.subject || 'No subject'}</div>
             {item.error && (
@@ -56,7 +56,7 @@ export function OutboxList() {
                 <Pencil className="size-3.5" aria-hidden />
                 Edit
               </Button>
-              <Button size="sm" variant="outline" onClick={() => void engine.outbox.sendNow(item.id)}>
+              <Button size="sm" variant="outline" onClick={() => void actions.sendNow(item)}>
                 <Send className="size-3.5" aria-hidden />
                 {item.state === 'failed' ? 'Try again' : 'Send now'}
               </Button>

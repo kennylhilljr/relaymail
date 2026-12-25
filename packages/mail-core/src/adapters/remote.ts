@@ -10,6 +10,7 @@ import {
   ChangeRejectedError,
   SignInNeededError,
   SyncExpiredError,
+  UncertainError,
   UnreachableError,
   type MailAdapter,
 } from './types';
@@ -20,6 +21,7 @@ const ERROR_TYPES = {
   'sign-in-needed': SignInNeededError,
   'sync-expired': SyncExpiredError,
   'change-rejected': ChangeRejectedError,
+  uncertain: UncertainError,
   // The server wants its access password first. It will take the same request once it has that.
   locked: UnreachableError,
 };

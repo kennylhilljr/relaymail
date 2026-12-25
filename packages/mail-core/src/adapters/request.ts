@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SignInNeededError, SyncExpiredError, UnreachableError } from './types';
+import { SignInNeededError, SyncExpiredError, UncertainError, UnreachableError } from './types';
 
 /**
  * Sends a request with the account's sign-in added, which every host does in its own way.
@@ -56,8 +56,6 @@ async function readProblem(response: Response): Promise<ProviderError> {
 
 const MAX_TRIES = 5;
 const LONGEST_WAIT = 30_000;
-export const LOST_WHILE_SENDING =
-  'The connection broke while this was being sent. Check your Sent folder before you try again.';
 
 function secondsAsked(response: Response): number | null {
   const seconds = Number(response.headers.get('Retry-After') ?? NaN);
@@ -83,7 +81,7 @@ export function createRequester(send: SendRequest, clock: Clock): Requester {
           (type) => error instanceof type,
         );
         if (isExplained) throw error;
-        throw repeatable ? new UnreachableError() : new Error(LOST_WHILE_SENDING);
+        throw repeatable ? new UnreachableError() : new UncertainError();
       }
       if (response.ok) return response;
 
@@ -93,7 +91,7 @@ export function createRequester(send: SendRequest, clock: Clock): Requester {
       // A busy server has not done anything yet. One that broke down may have.
       const isBusy = problem.status === 429 || /rateLimitExceeded/i.test(problem.reason);
       if (!isBusy && problem.status < 500) throw problem;
-      if (!isBusy && !repeatable) throw new Error(LOST_WHILE_SENDING);
+      if (!isBusy && !repeatable) throw new UncertainError();
       const wait = (secondsAsked(response) ?? 2 ** (attempt - 1)) * 1000;
       if (attempt === MAX_TRIES || wait > LONGEST_WAIT) {
         throw new UnreachableError('The mail server is busy. RelayMail will try again.');

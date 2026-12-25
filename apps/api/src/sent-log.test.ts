@@ -1,4 +1,4 @@
-import type { Message, OutgoingMessage } from '@relaymail/mail-core';
+import { describeError, UncertainError, type Message, type OutgoingMessage } from '@relaymail/mail-core';
 import { sentCopy, systemClock } from '@relaymail/mail-core/providers';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createSentLog, DeliveredError } from './sent-log';
@@ -44,7 +44,10 @@ it('tries again after a failure', async () => {
 
 it('does not send again what went out with a problem', async () => {
   const sendOnce = createSentLog(database, systemClock);
-  send.mockRejectedValueOnce(new DeliveredError('One address was refused', sentCopy(mail, place)));
+  const problem = new DeliveredError('One address was refused', sentCopy(mail, place));
+  // The page must not say that the message was not sent.
+  expect(describeError(problem).error.code).toBe('uncertain');
+  send.mockRejectedValueOnce(problem);
   await expect(sendOnce(mail, send)).rejects.toThrow('One address was refused');
   await expect(sendOnce(mail, send)).resolves.toMatchObject({ id: 'a/1' });
   expect(send).toHaveBeenCalledTimes(1);
@@ -53,7 +56,7 @@ it('does not send again what went out with a problem', async () => {
 it('asks to check the Sent folder when the server stopped halfway', async () => {
   void createSentLog(database, systemClock)(mail, () => new Promise(() => undefined));
   const sendOnce = createSentLog(database, systemClock);
-  await expect(sendOnce(mail, send)).rejects.toThrow('Check your Sent folder');
+  await expect(sendOnce(mail, send)).rejects.toBeInstanceOf(UncertainError);
   expect(send).not.toHaveBeenCalled();
   await sendOnce(mail, send);
   expect(send).toHaveBeenCalledTimes(1);

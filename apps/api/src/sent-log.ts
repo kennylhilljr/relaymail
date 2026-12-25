@@ -1,12 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Message, OutgoingMessage } from '@relaymail/mail-core';
+import { UncertainError, type Message, type OutgoingMessage } from '@relaymail/mail-core';
 import { sentCopy, type Clock } from '@relaymail/mail-core/providers';
 import { z } from 'zod';
 
 const MONTH = 30 * 24 * 3_600_000;
 
 /** The message went out, and there is something the user has to know about it. It must not be sent again. */
-export class DeliveredError extends Error {
+export class DeliveredError extends UncertainError {
   override name = 'DeliveredError';
   constructor(
     message: string,
@@ -47,7 +47,7 @@ export function createSentLog(database: DatabaseSync, clock: Clock) {
     if (typeof known?.place === 'string') return sentCopy(mail, PlaceSchema.parse(JSON.parse(known.place)));
     if (known) {
       forget.run(mail.id);
-      throw new Error(
+      throw new UncertainError(
         'The RelayMail server stopped while this was being sent. Check your Sent folder before you try again.',
       );
     }

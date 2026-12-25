@@ -5,7 +5,7 @@ import type { Account, Folder, FolderRole, MailChange, OutgoingMessage, SyncPage
 import { toBase64 } from './bytes';
 import { createGmailAdapter } from './gmail';
 import type { SendRequest } from './request';
-import { ChangeRejectedError, SyncExpiredError, type MailAdapter } from './types';
+import { ChangeRejectedError, SyncExpiredError, UncertainError, type MailAdapter } from './types';
 
 const account: Account = {
   id: 'gmail-1',
@@ -468,4 +468,11 @@ it('counts a message as sent even when it can’t be read back', async () => {
     folderId: 'gmail-1/sent',
     text: 'Fine with me',
   });
+});
+
+it('does not call a message unsent when the connection breaks in the middle of the answer', async () => {
+  const gmail = fakeGmail();
+  gmail.deliver('a');
+  gmail.trouble(/messages\/send/, () => new Response('{"id": "sen'));
+  await expect(gmail.adapter.send(mail)).rejects.toBeInstanceOf(UncertainError);
 });

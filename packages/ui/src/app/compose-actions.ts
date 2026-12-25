@@ -61,6 +61,8 @@ export function createComposeActions({ engine, platform }: Services) {
   const leaving = new Map<string, Draft>();
   /** The messages with a problem, and the state they were in when the user was told about it. */
   const told = new Map<string, OutboxItem['state']>();
+  /** When the next message goes out. */
+  let nextDeparture = Infinity;
   /** Messages whose files are being loaded before they are forwarded. */
   const forwarding = new Set<string>();
 
@@ -159,22 +161,26 @@ export function createComposeActions({ engine, platform }: Services) {
     const item = await engine.outbox.cancel(itemId);
     if (!item) {
       const current = await engine.store.outbox.get(itemId);
-      if (!current) {
-        toast.info('Too late, the message has already been sent.', { ...plain, id: itemId });
-        return;
-      }
-      toast.loading('Too late, the message is being sent…', { ...plain, id: itemId });
-      // It can still fail. And it may have left a moment ago, so this looks right away.
-      leaving.set(itemId, current.draft);
-      return reportSent();
+      // It can still fail, so the user hears how it ends.
+      if (current) return follow(current, 'Too late, the message is being sent…');
+      toast.info('Too late, the message has already been sent.', { ...plain, id: itemId });
+      return;
     }
     toast.dismiss(itemId);
     await engine.save('drafts', [item.draft]);
     openDraft(item.draft, place);
     if (item.isUncertain) {
-      const text = 'The server never answered, so this message may have gone out.';
+      const text = 'This message may have gone out already.';
       toast.warning(`${text} Check your Sent folder before you send it again.`, { duration: 20_000 });
     }
+  }
+
+  /** Shows a message as being sent until its end is known. It may be known by now, so this looks right away. */
+  function follow({ id, draft }: OutboxItem, text: string): Promise<void> {
+    told.delete(id);
+    leaving.set(id, draft);
+    toast.loading(text, { ...plain, id });
+    return reportSent();
   }
 
   /** Says that a message is late or was not sent. Scheduled ones are in the outbox without anybody watching. */
@@ -197,26 +203,29 @@ export function createComposeActions({ engine, platform }: Services) {
   async function reportSent(): Promise<void> {
     // A message that is added while this waits is missing in what it reads.
     const followed = [...leaving];
-    const items = new Map((await engine.store.outbox.all()).map((item) => [item.id, item]));
-    const drafts = new Set((await engine.store.drafts.all()).map((draft) => draft.id));
+    const waiting = await engine.store.outbox.all();
+    nextDeparture = Math.min(...waiting.flatMap(({ state, sendAt }) => (state === 'failed' ? [] : sendAt)));
+    const items = new Map(waiting.map((item) => [item.id, item]));
+    const drafts = [...(await engine.store.drafts.all()), ...waiting.map(({ draft }) => draft)];
+    const unsent = new Set(drafts.map(({ id }) => id));
     for (const item of items.values()) {
       if (item.state === 'failed') leaving.delete(item.id);
       reportProblem(item);
     }
     for (const [id, draft] of followed) {
       if (items.has(id) || !leaving.delete(id)) continue;
-      // It never left when it is a draft again, which another tab can do, or when its account was removed.
-      if (drafts.has(draft.id) || !engine.accounts.has(draft.accountId)) toast.dismiss(id);
+      // It never left when it was taken back, which another tab can do, or when its account was removed.
+      if (unsent.has(draft.id) || !engine.accounts.has(draft.accountId)) toast.dismiss(id);
       else toast.success('Message sent', { ...plain, id });
     }
   }
   window.addEventListener('pagehide', () => {
     for (const id of [...saveTimers.keys()]) void saveDraft(id);
   });
-  // Nothing leaves once the app is closed, so the browser asks first. There is only this one handler, because starting
-  // over has to take it away.
+  // Nothing leaves once the app is closed, so the browser asks first when a message is about to go out. There is only
+  // this one handler, because starting over has to take it away.
   window.onbeforeunload = (event) => {
-    if (leaving.size > 0) event.preventDefault();
+    if (nextDeparture < Date.now() + 60_000) event.preventDefault();
   };
 
   /** Without `sendAt` it goes out after the undo window. */
@@ -403,6 +412,11 @@ export function createComposeActions({ engine, platform }: Services) {
     },
     /** Pulls a scheduled or failed message back into the composer. */
     editOutgoing: (itemId: string) => takeBack(itemId, 'window'),
+    /** Sends a scheduled message now, or a failed one again. */
+    async sendNow(item: OutboxItem) {
+      await engine.outbox.sendNow(item.id);
+      await follow(item, 'Sending…');
+    },
     /** Keeps the user posted about the outbox, and about what was in it when the app was closed. */
     followOutbox(): () => void {
       void engine.store.outbox.all().then((items) => {
