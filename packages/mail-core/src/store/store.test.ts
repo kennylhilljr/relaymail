@@ -42,6 +42,25 @@ describe.each(stores)('%s store', (_name, open) => {
     expect(await store.events.all()).toHaveLength(mailbox.events.length - 1);
   });
 
+  it('lists ids', async () => {
+    await store.events.put(mailbox.events);
+    expect((await store.events.ids()).sort()).toEqual(mailbox.events.map(({ id }) => id).sort());
+  });
+
+  it('edits an item in one step, so nothing gets lost between two tabs', async () => {
+    const [snippet] = mailbox.snippets;
+    await store.snippets.put([{ ...snippet!, name: '' }]);
+    const add = (letter: string) =>
+      store.snippets.change(snippet!.id, (now) => ({ ...now, name: now.name + letter }));
+    await Promise.all(['a', 'b', 'c', 'd'].map(add));
+    const { name } = (await store.snippets.get(snippet!.id))!;
+    expect([...name].sort().join('')).toBe('abcd');
+
+    expect(await store.snippets.change(snippet!.id, (now) => now)).toMatchObject({ name });
+    expect(await store.snippets.change(snippet!.id, () => null)).toMatchObject({ name });
+    expect(await store.snippets.change(snippet!.id, (now) => now)).toBeUndefined();
+  });
+
   it('accepts empty lists', async () => {
     await store.labels.put([]);
     await store.labels.remove([]);

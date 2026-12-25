@@ -1,7 +1,6 @@
 import { sentCopy } from '../adapters/incoming';
 import type { MailAdapter } from '../adapters/types';
-import type { Account, Address, Message, StoredBlob } from '../schemas';
-import type { Collection } from '../store/types';
+import type { Account, Address, Message } from '../schemas';
 import { demoFile } from './files';
 import type { DemoMailbox } from './mailbox';
 import { people } from './people';
@@ -34,10 +33,16 @@ const ARRIVALS: readonly { from: Address; subject: string; text: string }[] = [
   },
 ];
 
+/** Where the files of sent demo mail are kept, as base64. A `Map` will do. */
+export interface DemoFiles {
+  get(id: string): Promise<string | undefined> | string | undefined;
+  set(id: string, base64: string): unknown;
+}
+
 /** A provider that lives in memory. It pages, sends and stores files the way a real one does. */
 export function createDemoAdapter(
   account: Account,
-  { mailbox, files: blobs }: { mailbox: () => DemoMailbox; files: Collection<StoredBlob> },
+  { mailbox, files }: { mailbox: () => DemoMailbox; files: DemoFiles },
 ): MailAdapter {
   const own = (item: { accountId: string }) => item.accountId === account.id;
   return {
@@ -61,22 +66,18 @@ export function createDemoAdapter(
     apply: () => Promise.resolve({}),
     async send(mail) {
       const id = `sent-${mail.id}`;
-      const files = mail.attachments.map(({ base64 }, index) => ({ id: `${mail.id}-${index}`, base64 }));
-      await blobs.put(files);
+      const fileIds = mail.attachments.map((_file, index) => `${mail.id}-${index}`);
+      await Promise.all(mail.attachments.map(({ base64 }, index) => files.set(fileIds[index]!, base64)));
       const own = {
         id,
         accountId: account.id,
         threadId: mail.threadId ?? id,
         folderId: `${account.id}/sent`,
       };
-      return sentCopy(
-        mail,
-        { ...own, sentAt: Date.now() },
-        files.map((file) => file.id),
-      );
+      return sentCopy(mail, { ...own, sentAt: Date.now() }, fileIds);
     },
     fetchAttachment: async (_messageId, attachment) =>
-      (await blobs.get(attachment.id))?.base64 ?? demoFile(attachment),
+      (await files.get(attachment.id)) ?? demoFile(attachment),
   };
 }
 

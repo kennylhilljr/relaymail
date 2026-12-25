@@ -64,6 +64,8 @@ export interface Command {
   repeats?: boolean;
   /** Not in the palette, because it only makes sense as a key. */
   keyOnly?: boolean;
+  /** Only offered while there is a demo account. */
+  demoOnly?: boolean;
   when?: (ui: UiState) => boolean;
   run: (runtime: Runtime) => unknown;
 }
@@ -441,6 +443,7 @@ export const COMMANDS: readonly Command[] = [
     title: 'Receive a demo message',
     group: 'App',
     icon: MailPlus,
+    demoOnly: true,
     run: async ({ engine }) => {
       const account = [...engine.accounts.values()].find(({ provider }) => provider === 'demo');
       if (!account) return;

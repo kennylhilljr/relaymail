@@ -4,12 +4,8 @@ import { Button } from '../components/ui/button';
 import { SettingsRow, SettingsSection } from './settings-parts';
 
 export function DataPage() {
-  const { engine, platform } = useRuntime();
+  const { actions, platform } = useRuntime();
   const [isAsking, setIsAsking] = useState(false);
-  const startOver = async () => {
-    await engine.store.clear();
-    location.reload();
-  };
   return (
     <SettingsSection>
       <SettingsRow
@@ -31,7 +27,7 @@ export function DataPage() {
             <Button variant="outline" onClick={() => setIsAsking(false)}>
               Cancel
             </Button>
-            <Button onClick={() => void startOver()}>Delete everything here</Button>
+            <Button onClick={() => void actions.startOver()}>Delete everything here</Button>
           </div>
         ) : (
           <Button variant="outline" onClick={() => setIsAsking(true)}>

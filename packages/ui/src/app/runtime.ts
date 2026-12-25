@@ -16,7 +16,7 @@ import { useUi } from '../state/ui';
 import { createAccountActions, type AccountActions } from './account-actions';
 import { startBackgroundWork } from './background';
 import { createComposeActions, type ComposeActions } from './compose-actions';
-import { seedDemo } from './demo';
+import { demoFiles, seedDemo } from './demo';
 import { createMailActions, type MailActions } from './mail-actions';
 import { createPlanActions, type PlanActions } from './plan-actions';
 import { connectQueries, preload } from './queries';
@@ -62,11 +62,12 @@ async function start(platform: Platform): Promise<Runtime> {
     storage.kind === 'sqlite' ? await openSqliteStore(storage.driver) : openDexieStore(storage.name);
   let mailbox: DemoMailbox | undefined;
   const demoMailbox = () => (mailbox ??= createDemoMailbox({ now: Date.now() }));
+  const files = demoFiles(store);
   const engine = await MailEngine.open({
     store,
     adapterFor(account) {
       if (account.provider === 'demo') {
-        return createDemoAdapter(account, { mailbox: demoMailbox, files: store.blobs });
+        return createDemoAdapter(account, { mailbox: demoMailbox, files });
       }
       return createRemoteAdapter((operation, input) => platform.mail.call(account.id, operation, input));
     },

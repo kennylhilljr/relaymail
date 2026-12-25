@@ -3,16 +3,27 @@ import type { Platform } from '@relaymail/platform';
 import { useSettings } from '../state/settings';
 
 const SYNC_EVERY = 60_000;
+const CHANNEL = 'relaymail';
+const LOCK = 'relaymail-background';
+
+type TabMessage = ChangeKind[] | 'restart';
+
+/** Loads the app again in every open tab. */
+export function restartEverywhere(): void {
+  new BroadcastChannel(CHANNEL).postMessage('restart' satisfies TabMessage);
+  location.reload();
+}
 
 /** Tells other tabs what changed here, and reads again what they changed. */
 function shareWithOtherTabs(engine: MailEngine, reloadSettings: () => void): void {
-  const tabs = new BroadcastChannel('relaymail');
+  const tabs = new BroadcastChannel(CHANNEL);
   let timer: ReturnType<typeof setTimeout> | undefined;
   engine.subscribe(({ kinds, reloaded }) => {
     const changed = [...kinds].filter((kind) => kind !== 'sync');
-    if (!reloaded && changed.length > 0) tabs.postMessage(changed);
+    if (!reloaded && changed.length > 0) tabs.postMessage(changed satisfies TabMessage);
   });
-  tabs.onmessage = ({ data }: MessageEvent<ChangeKind[]>) => {
+  tabs.onmessage = ({ data }: MessageEvent<TabMessage>) => {
+    if (data === 'restart') return location.reload();
     if (data.every((kind) => kind === 'settings')) return reloadSettings();
     clearTimeout(timer);
     timer = setTimeout(() => void engine.reload(), 250);
@@ -64,9 +75,17 @@ export function startBackgroundWork(
 ): void {
   shareWithOtherTabs(engine, reloadSettings);
   reportUnread(engine, platform);
-  // Only one tab holds the lock, so a message is never sent twice. When that tab closes, the next one takes over.
-  void navigator.locks.request('relaymail-background', () => {
+  const work = async () => {
+    // Whoever had the lock is gone, so a message that was still on its way was cut off.
+    await engine.outbox.recover();
     runMailLoop(engine, platform);
     return new Promise(() => undefined);
+  };
+  // Only one tab holds the lock, so a message is never sent twice. When that tab closes, the next one takes over.
+  void navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
+    if (!lock) return void navigator.locks.request(LOCK, work);
+    // Nobody else had it, so no other tab is open and nobody misses these files.
+    await engine.removeLostFiles().catch(() => undefined);
+    return work();
   });
 }

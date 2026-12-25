@@ -54,6 +54,22 @@ test('the first press of Escape closes a dialog', async ({ app, page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('starting over reaches every open tab', async ({ app, page, context }) => {
+  const other = await context.newPage();
+  await other.route('**/api/**', (route) => route.fulfill({ json: { accounts: [] } }));
+  await other.goto('/');
+  await expect(other.locator('#thread-list').getByRole('row').first()).toBeVisible();
+  await other.evaluate(() => (document.title = 'Before'));
+
+  const settings = await app.openSettings('Data');
+  await settings.getByRole('button', { name: 'Start over…' }).click();
+  await settings.getByRole('button', { name: 'Delete everything here' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(app.rows.first()).toBeVisible({ timeout: 30_000 });
+  await expect(other).not.toHaveTitle('Before');
+  await expect(other.locator('#thread-list').getByRole('row').first()).toBeVisible({ timeout: 30_000 });
+});
+
 test('search forgives spelling mistakes', async ({ app, page }) => {
   await app.press('/');
   await page.keyboard.type('sara budgte');

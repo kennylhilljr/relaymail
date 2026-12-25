@@ -2,6 +2,7 @@ import { ColorSchema, type Account, type Color } from '@relaymail/mail-core';
 import type { HostAccount, ImapSettings, SignInProvider } from '@relaymail/platform';
 import { toast } from 'sonner';
 import { INBOX, useUi, type AppView } from '../state/ui';
+import { restartEverywhere } from './background';
 import type { MailActions } from './mail-actions';
 import type { Services } from './runtime';
 
@@ -117,6 +118,14 @@ export function createAccountActions({ engine, platform }: Services, { go }: Mai
 
   return {
     adoptAccounts,
+
+    /** Deletes everything that is stored here. The host stays signed in, so its accounts come back. */
+    async startOver() {
+      await engine.store.clear();
+      // The other tabs still show what is gone now.
+      restartEverywhere();
+    },
+
     showAccounts: () => useUi.setState({ dialog: 'settings', settingsPage: 'accounts' }),
 
     /** Opens the provider's sign-in page. In a browser that leaves RelayMail, and `finishSignIn` runs afterwards. */

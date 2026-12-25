@@ -62,6 +62,9 @@ function CommandsPage() {
   const folders = useFolders();
   const labels = useCollection('labels');
   const [text, setText] = useState('');
+  const hasDemo = [...accounts.values()].some(({ provider }) => provider === 'demo');
+  const isOffered = (command: Command) =>
+    !command.keyOnly && (!command.demoOnly || hasDemo) && (command.when?.(ui) ?? true);
 
   const run = (action: () => unknown) => {
     // An open dialog pulls the focus back, so it has to be gone before a command moves it elsewhere.
@@ -86,9 +89,7 @@ function CommandsPage() {
         <CommandEmpty>Nothing matches.</CommandEmpty>
         {COMMAND_GROUPS.map((group) => (
           <CommandGroup key={group} heading={group}>
-            {COMMANDS.filter(
-              (command) => command.group === group && !command.keyOnly && (command.when?.(ui) ?? true),
-            ).map((command) => (
+            {COMMANDS.filter((command) => command.group === group && isOffered(command)).map((command) => (
               <CommandItem key={command.id} value={command.title} onSelect={() => choose(command)}>
                 <command.icon aria-hidden />
                 {command.title}

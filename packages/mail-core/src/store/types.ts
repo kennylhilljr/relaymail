@@ -46,9 +46,16 @@ export const COLLECTION_NAMES = [
 
 export interface Collection<T extends { id: string }> {
   all(): Promise<T[]>;
+  /** For collections whose items are too large to read them all. */
+  ids(): Promise<string[]>;
   get(id: string): Promise<T | undefined>;
   /** Adds new items and replaces the ones that share an id. */
   put(items: readonly T[]): Promise<void>;
+  /**
+   * Edits one item in a single step, so that two tabs never both act on the same old copy. `edit` returns the new
+   * item, the same one to leave it alone, or null to remove it. Resolves to the item as it was before.
+   */
+  change(id: string, edit: (item: T) => T | null): Promise<T | undefined>;
   remove(ids: readonly string[]): Promise<void>;
 }
 

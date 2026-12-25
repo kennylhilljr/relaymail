@@ -43,12 +43,31 @@ export async function openSqliteStore(driver: SqlDriver): Promise<MailStore> {
   return {
     ...buildCollections((name) => ({
       all: () => read(`SELECT doc FROM ${name}`),
+      ids: async () => (await driver.select<{ id: string }>(`SELECT id FROM ${name}`)).map(({ id }) => id),
       get: async (id) => (await read<{ id: string }>(`SELECT doc FROM ${name} WHERE id = ?`, [id]))[0],
       put: (items) =>
         upsert(
           name,
           items.map((item) => ({ id: item.id, doc: item })),
         ),
+      change: async (id, edit) => {
+        for (;;) {
+          const [row] = await driver.select<{ doc: string }>(`SELECT doc FROM ${name} WHERE id = ?`, [id]);
+          if (!row) return undefined;
+          const item = JSON.parse(row.doc) as { id: string };
+          const next = edit(item);
+          if (next === item) return item;
+          // Nothing comes back when the text isn't the one that was read. Then someone was faster, and it starts again.
+          const done = await (next === null
+            ? driver.select(`DELETE FROM ${name} WHERE id = ? AND doc = ? RETURNING id`, [id, row.doc])
+            : driver.select(`UPDATE ${name} SET doc = ? WHERE id = ? AND doc = ? RETURNING id`, [
+                JSON.stringify(next),
+                id,
+                row.doc,
+              ]));
+          if (done.length > 0) return item;
+        }
+      },
       remove: async (ids) => {
         for (const chunk of chunks(ids)) {
           await driver.execute(`DELETE FROM ${name} WHERE id IN (${marks(chunk.length)})`, chunk);

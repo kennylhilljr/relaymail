@@ -26,8 +26,18 @@ export function openDexieStore(name: string): MailStore {
       const table = db.table<{ id: string }, string>(collection);
       return {
         all: () => table.toArray(),
+        ids: () => table.toCollection().primaryKeys(),
         get: (id) => table.get(id),
         put: async (items) => void (await table.bulkPut([...items])),
+        change: (id, edit) =>
+          db.transaction('rw', table, async () => {
+            const item = await table.get(id);
+            if (!item) return undefined;
+            const next = edit(item);
+            if (next === null) await table.delete(id);
+            else if (next !== item) await table.put(next);
+            return item;
+          }),
         remove: (ids) => table.bulkDelete([...ids]),
       };
     }),

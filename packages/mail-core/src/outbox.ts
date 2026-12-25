@@ -39,23 +39,24 @@ export class Outbox {
 
   /** Takes a message back and returns its draft, or null when it has already left. */
   async cancel(id: string): Promise<Draft | null> {
-    const item = await this.#options.items.get(id);
+    const item = await this.#options.items.change(id, (now) => (now.state === 'sending' ? now : null));
     if (!item || item.state === 'sending') return null;
-    await this.#options.items.remove([id]);
     this.#options.onChange();
     return item.draft;
   }
 
+  /** Makes a message due. The tab that sends mail picks it up within a second. */
   async sendNow(id: string): Promise<void> {
-    const item = await this.#options.items.get(id);
-    if (!item || item.state === 'sending') return;
-    await this.#save({ ...item, state: 'queued', error: null, sendAt: this.#options.now() - GRACE_MS });
-    await this.sendDue();
+    const sendAt = this.#options.now() - GRACE_MS;
+    await this.#options.items.change(id, (now) =>
+      now.state === 'sending' ? now : { ...now, state: 'queued', error: null, sendAt },
+    );
+    this.#options.onChange();
   }
 
   /**
-   * Run once at startup. Nobody knows whether a message that was mid-send got out, so it is never resent
-   * automatically.
+   * Run before the first `sendDue`, when no other tab sends mail anymore. Nobody knows whether a message that was
+   * mid-send got out, so it is never resent automatically.
    */
   async recover(): Promise<void> {
     const interrupted = (await this.#options.items.all()).filter((item) => item.state === 'sending');
@@ -66,6 +67,7 @@ export class Outbox {
     this.#options.onChange();
   }
 
+  /** Only one tab may call this. */
   async sendDue(): Promise<void> {
     if (this.#busy) return;
     this.#busy = true;
@@ -80,8 +82,13 @@ export class Outbox {
     }
   }
 
-  async #send(item: OutboxItem): Promise<void> {
-    await this.#save({ ...item, state: 'sending' });
+  async #send({ id }: OutboxItem): Promise<void> {
+    // It may have been taken back since the list was read. From here on, that is no longer possible.
+    const item = await this.#options.items.change(id, (now) =>
+      now.state === 'queued' ? { ...now, state: 'sending' } : now,
+    );
+    if (item?.state !== 'queued') return;
+    this.#options.onChange();
     try {
       await this.#options.deliver(item);
       await this.#options.items.remove([item.id]);

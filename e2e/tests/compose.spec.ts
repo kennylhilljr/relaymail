@@ -30,6 +30,16 @@ test('a message can be taken back, and goes out when it is not', async ({ app, p
   await expect(app.rows.first()).toContainText('Breakfast on Friday');
 });
 
+test('two quick clicks on Send are one message', async ({ app, page }) => {
+  await write(app, 'Breakfast on Friday');
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).evaluate((button: HTMLElement) => {
+    button.click();
+    button.click();
+  });
+  await expect(app.composer).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(1);
+});
+
 test('a message waits for its time under Scheduled', async ({ app, page }) => {
   await write(app, 'Good morning');
   await app.composer.getByRole('button', { name: 'Send later' }).click();

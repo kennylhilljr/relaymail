@@ -14,7 +14,7 @@ import { formatUpcoming } from '../lib/format';
 import { useSettings } from '../state/settings';
 import { useUi, type Notice, type OpenComposer } from '../state/ui';
 import type { Services } from './runtime';
-import { offerUndo } from './undo';
+import { offerUndo, setUndo } from './undo';
 
 type Place = OpenComposer['place'];
 
@@ -129,9 +129,10 @@ export function createComposeActions({ engine, platform }: Services) {
     if (!found) return;
     const { message, account } = found;
     useUi.setState({ reading: true });
+    const saved = (await engine.store.drafts.all()).find((draft) => draft.threadId === message.threadId);
+    // Looked up after the last wait, or two quick presses would open two answers.
     const open = useUi.getState().composers.find(({ draft }) => draft.threadId === message.threadId);
     if (open) return focusComposer(open.draft.id);
-    const saved = (await engine.store.drafts.all()).find((draft) => draft.threadId === message.threadId);
     openDraft(saved ?? replyDraft(kind, message, account), 'thread');
   }
 
@@ -186,21 +187,25 @@ export function createComposeActions({ engine, platform }: Services) {
       return;
     }
     stopTimer(id);
+    // It leaves the screen before anything is saved, or a second click on Send would send it twice.
+    closeComposer(id);
     const now = Date.now();
     const wait = useSettings.getState().undoSeconds * 1000;
-    const item = await engine.outbox.queue(draft, {
-      sendAt: sendAt ?? now + wait,
-      scheduled: sendAt !== undefined,
-    });
+    const item = await engine.outbox
+      .queue(draft, { sendAt: sendAt ?? now + wait, scheduled: sendAt !== undefined })
+      .catch(() => null);
+    if (!item) {
+      openDraft(draft, place);
+      toast.error('Your message could not be stored, so it was not sent. Is the disk full?');
+      return;
+    }
     await engine.remove('drafts', [id]);
-    closeComposer(id);
-    const undo = () => takeBack(item.id, place);
     if (sendAt !== undefined) {
-      offerUndo(`Scheduled for ${formatUpcoming(sendAt, now)}`, undo);
+      offerUndo(`Scheduled for ${formatUpcoming(sendAt, now)}`, () => takeBack(item.id, place));
       return;
     }
     leaving.set(item.id, place);
-    useUi.setState({ undo });
+    const undo = setUndo(() => takeBack(item.id, place));
     toast.loading('Sending…', {
       id: item.id,
       duration: Infinity,

@@ -26,18 +26,24 @@ let apply: MailAdapter['apply'];
 /** Stands in for the demo provider's own sync when a test sets it. */
 let sync: MailAdapter['sync'] | null;
 let isOffline = false;
+/** The ids of the messages that were handed to the provider. */
+let sent: string[];
 
 function open(): Promise<MailEngine> {
   return MailEngine.open({
     store,
     now: () => clock,
     adapterFor: (account) => {
-      const demo = createDemoAdapter(account, { mailbox: () => mailbox, files: store.blobs });
+      const demo = createDemoAdapter(account, { mailbox: () => mailbox, files: new Map() });
       return {
         ...demo,
         apply: (change) => apply(change),
         sync: (cursor) => (sync ?? demo.sync)(cursor),
-        send: (message) => (isOffline ? Promise.reject(new UnreachableError()) : demo.send(message)),
+        send: (message) => {
+          if (isOffline) return Promise.reject(new UnreachableError());
+          sent.push(message.id);
+          return demo.send(message);
+        },
       };
     },
   });
@@ -47,6 +53,7 @@ beforeEach(async () => {
   clock = start;
   apply = vi.fn(() => Promise.resolve({}));
   sync = null;
+  sent = [];
   store = await openSqliteStore(createMemoryDriver());
   await store.accounts.put(mailbox.accounts);
   engine = await open();
@@ -311,6 +318,22 @@ describe('removing accounts', () => {
   });
 });
 
+it('deletes the files of deleted drafts, and no others', async () => {
+  const file = (id: string) => ({
+    id,
+    name: 'plan.pdf',
+    mimeType: 'application/pdf',
+    size: 3,
+    contentId: null,
+  });
+  const draft = (id: string) => ({ ...draftTo('jonas@fjordfreight.example'), id, attachments: [file(id)] });
+  await store.blobs.put(['written', 'waiting', 'deleted'].map((id) => ({ id, base64: 'YWJj' })));
+  await store.drafts.put([draft('written')]);
+  await engine.outbox.queue(draft('waiting'), { sendAt: start + 60_000, scheduled: true });
+  await engine.removeLostFiles();
+  expect((await store.blobs.ids()).sort()).toEqual(['waiting', 'written']);
+});
+
 describe('sending', () => {
   it('can be undone until the delay is over', async () => {
     const item = await engine.outbox.queue(draftTo('sarah.chen@harborline.example'), {
@@ -323,6 +346,48 @@ describe('sending', () => {
     clock = start + 60_000;
     await engine.tick();
     expect(threadOf('Renewal before our quarter closes').messageCount).toBe(2);
+  });
+
+  it('either goes out or is taken back, however close the two are', async () => {
+    clock = start + 1000;
+    for (let steps = 0; steps < 30; steps++) {
+      const { id } = await engine.outbox.queue(draftTo('jonas@fjordfreight.example'), {
+        sendAt: start,
+        scheduled: false,
+      });
+      const sending = engine.tick();
+      for (let step = 0; step < steps; step++) await Promise.resolve();
+      const draft = await engine.outbox.cancel(id);
+      await sending;
+      expect({ steps, wasSent: sent.includes(id) }).toEqual({ steps, wasSent: draft === null });
+    }
+  });
+
+  it('goes out once, however many tabs are asked to send it', async () => {
+    const otherTab = await open();
+    clock = start + 1000;
+    for (let steps = 0; steps < 30; steps++) {
+      const { id } = await engine.outbox.queue(draftTo('jonas@fjordfreight.example'), {
+        sendAt: start,
+        scheduled: true,
+      });
+      const sending = engine.tick();
+      for (let step = 0; step < steps; step++) await Promise.resolve();
+      await otherTab.outbox.sendNow(id);
+      await sending;
+      await engine.tick();
+      expect({ steps, times: sent.filter((other) => other === id).length }).toEqual({ steps, times: 1 });
+    }
+  });
+
+  it('leaves a message alone that another tab is sending', async () => {
+    const item = await engine.outbox.queue(draftTo('jonas@fjordfreight.example'), {
+      sendAt: start,
+      scheduled: false,
+    });
+    await store.outbox.put([{ ...item, state: 'sending' }]);
+    await open();
+    expect(await store.outbox.all()).toMatchObject([{ state: 'sending' }]);
   });
 
   it('adds the sent copy to its thread', async () => {
@@ -344,6 +409,7 @@ describe('sending', () => {
     });
     await store.outbox.put([{ ...item, state: 'sending' }]);
     engine = await open();
+    await engine.outbox.recover();
     clock = start + 60_000;
     await engine.tick();
     expect(await store.outbox.all()).toMatchObject([{ state: 'failed', error: INTERRUPTED_MESSAGE }]);

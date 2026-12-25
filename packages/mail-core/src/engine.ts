@@ -142,7 +142,6 @@ export class MailEngine {
   static async open(options: EngineOptions): Promise<MailEngine> {
     const engine = new MailEngine(options);
     const leftovers = await engine.#read();
-    await engine.outbox.recover();
     // The app was closed while an account was being removed.
     if (leftovers.length > 0) engine.#cleanUp(leftovers);
     return engine;
@@ -302,6 +301,19 @@ export class MailEngine {
       this.#cleanUp(await this.#read());
     });
     await this.#cleaning;
+  }
+
+  /**
+   * Deletes files that belong to no draft and no waiting message. They stay when a draft is deleted or a file is
+   * taken out of it, because both can be undone. Only run this while no other tab is open.
+   */
+  async removeLostFiles(): Promise<void> {
+    const ids = await this.store.blobs.ids();
+    if (ids.length === 0) return;
+    const waiting = (await this.store.outbox.all()).map(({ draft }) => draft);
+    const drafts = [...(await this.store.drafts.all()), ...waiting];
+    const used = new Set(drafts.flatMap(({ attachments }) => attachments.map(({ id }) => id)));
+    await this.store.blobs.remove(ids.filter((id) => !used.has(id)));
   }
 
   /** Runs beside everything else, since nobody can see this mail anymore. If it fails, the next start tries again. */
