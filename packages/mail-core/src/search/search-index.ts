@@ -1,7 +1,6 @@
 import MiniSearch, { type SearchOptions, type SearchResult } from 'minisearch';
 import type { FolderRole, Message, Thread } from '../schemas';
-import { withoutQuotedReply } from '../text';
-import { byDate, conversationIdOf, isForward } from '../threads';
+import { conversationIdOf, newTexts } from '../threads';
 
 export interface SearchDoc {
   id: string;
@@ -36,15 +35,6 @@ const ENOUGH = 5;
 /** Allows one wrong letter in short words and two in longer ones, enough for "budgte". */
 const typos = (term: string) => (term.length >= 6 ? 2 : term.length >= 4 ? 1 : false);
 
-/** Leaves out the history below each message, except where it is nowhere else: in the oldest one, and in a forward. */
-function searchableText(messages: readonly Message[]): string {
-  return byDate(messages)
-    .map(({ subject, text }, index) => (index === 0 || isForward(subject) ? text : withoutQuotedReply(text)))
-    .reverse()
-    .join('\n')
-    .slice(0, BODY_LIMIT);
-}
-
 export function toSearchDoc(thread: Thread, messages: readonly Message[]): SearchDoc {
   return {
     id: thread.id,
@@ -52,7 +42,11 @@ export function toSearchDoc(thread: Thread, messages: readonly Message[]): Searc
     people: [...thread.participants, ...thread.recipients]
       .map(({ name, email }) => `${name} ${email}`)
       .join(' '),
-    body: searchableText(messages),
+    body: newTexts(messages)
+      .map(({ text }) => text)
+      .reverse()
+      .join('\n')
+      .slice(0, BODY_LIMIT),
     files: thread.attachmentNames.join(' '),
     lastMessageAt: thread.lastMessageAt,
   };

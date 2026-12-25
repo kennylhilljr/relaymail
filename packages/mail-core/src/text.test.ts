@@ -64,6 +64,11 @@ describe('the history under a reply', () => {
     expect(withoutQuotedReply(text)).toBe(text);
   });
 
+  it.each(['\n\n', '\n'])('does not begin with a sentence that starts like its first line', (gap) => {
+    const text = 'Hi,\n\nOn Friday I am away.';
+    expect(withoutQuotedReply(`${text}${gap}${quote}`)).toBe(text);
+  });
+
   it('is not what the sender wrote', () => {
     expect(ownWords(`${quote}\n\nYes, and I do.`)).toBe('On Monday, Ana wrote:\n\n\n\n\nYes, and I do.');
     expect(ownWords('> Friday?')).toBe('> Friday?');

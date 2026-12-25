@@ -1,4 +1,4 @@
-import { isForward, withoutQuotedReply, type Message } from '@relaymail/mail-core';
+import { newText, type Message } from '@relaymail/mail-core';
 import { useRuntime } from '../app/runtime-context';
 import { splitLinks } from '../lib/links';
 
@@ -24,9 +24,9 @@ function Linked({ text }: { text: string }) {
   });
 }
 
-export function TextBody({ message: { subject, text } }: { message: Message }) {
-  const written = isForward(subject) ? text : withoutQuotedReply(text);
-  const earlier = text.slice(written.length).trim();
+export function TextBody({ message }: { message: Message }) {
+  const written = newText(message);
+  const earlier = message.text.slice(written.length).trim();
   return (
     <div className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
       <Linked text={written} />

@@ -45,6 +45,10 @@ it('adds the plain footer of a mailing list to an HTML message', () => {
   expect(show(list).html).toBe('text/html\n<p>footer</p>');
 });
 
+it('has the same line ends everywhere', () => {
+  expect(show(part('text/plain'), { 'text/plain': 'Hi,\r\n\r\nbye' }).text).toBe('Hi,\n\nbye');
+});
+
 it('makes its own plain version when the sender left it empty', () => {
   const message = show(box('alternative', part('text/plain'), part('text/html')), {
     'text/plain': ' ',

@@ -12,7 +12,15 @@ import type {
 } from '../schemas';
 import { htmlToText } from '../text';
 import { fromBase64, toBase64 } from './bytes';
-import { cleanName, EditCollector, limitText, readHeaders, sentCopy, toAttachment } from './incoming';
+import {
+  cleanName,
+  EditCollector,
+  limitText,
+  plainLineEnds,
+  readHeaders,
+  sentCopy,
+  toAttachment,
+} from './incoming';
 import { buildMime } from './mime';
 import {
   createRequester,
@@ -280,7 +288,7 @@ export function createGraphAdapter(
 
   async function toMessage(entry: GraphMessage, folder: string): Promise<Message> {
     const isHtml = entry.body?.contentType.toLowerCase() === 'html';
-    const content = limitText(entry.body?.content ?? '', isHtml);
+    const content = limitText(plainLineEnds(entry.body?.content ?? ''), isHtml);
     const html = isHtml ? content : null;
     // An image inside the text doesn't count as an attachment for Outlook.
     const hasFiles = entry.hasAttachments || html?.includes('cid:');

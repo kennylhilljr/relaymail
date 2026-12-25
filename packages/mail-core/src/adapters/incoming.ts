@@ -67,6 +67,9 @@ const UNNAMED: ReadonlyMap<string, string> = new Map([
 export const cleanName = (name: string): string =>
   name.replace(/[\p{Cc}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu, '').trim();
 
+/** Mail travels with two characters at the end of each line. */
+export const plainLineEnds = (text: string): string => text.replace(/\r\n?/g, '\n');
+
 /** Everything in the app gets slow with longer messages. Even long newsletters have a tenth of this. */
 export const LONGEST_TEXT = 2_000_000;
 const CUT_NOTICE = 'This message is very long, so only the beginning is shown.';
@@ -98,7 +101,7 @@ export function composeContent(
   read: (part: MimePart) => string,
   isCut = false,
 ): Pick<Message, 'text' | 'html' | 'attachments'> {
-  const join = (parts: readonly MimePart[]) => parts.map(read).join('\n');
+  const join = (parts: readonly MimePart[]) => plainLineEnds(parts.map(read).join('\n'));
   const isRich = blocks.some(({ html }) => html.length > 0);
   const html = isRich
     ? blocks

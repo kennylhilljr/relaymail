@@ -126,15 +126,21 @@ export function textToHtml(text: string): string {
     .join('');
 }
 
-const QUOTE_START =
-  /^(?:>.*|On [\s\S]{5,200}?\bwrote:|-{2,} ?(?:Original|Forwarded) message ?-{2,}|From: .+\n(?:Sent|Date): .+)$/im;
+/** What stands above a quote. It can go on in the next line, but not in one that starts all over or after a gap. */
+const INTRO = String.raw`On (?:.|\n(?!\s*\n|On )){5,200}?\bwrote:`;
+const QUOTE_START = new RegExp(
+  String.raw`^(?:>.*|${INTRO}|-{2,} ?(?:Original|Forwarded) message ?-{2,}|From: .+\n(?:Sent|Date): .+)$`,
+  'im',
+);
+/** Matches where a quote begins that has a mark before each line. */
+const MARKED_QUOTE = new RegExp(String.raw`^(?:${INTRO}\s*)?(?=>)`, 'i');
 
 /** The line above a signature or above what a mailing list adds. */
 const FOOTER = /^(?:-- ?|_{5,}) *$/;
 
 /** Somebody who answers between the quoted lines, or below them, writes after the first line that has a ">". */
 function hasAnswers(history: string): boolean {
-  const intro = /^(?:On [\s\S]{5,200}?\bwrote:\s*)?(?=>)/i.exec(history);
+  const intro = MARKED_QUOTE.exec(history);
   // Without the marks nobody can tell the answers from the history.
   if (!intro) return false;
   for (const line of history.slice(intro[0].length).split('\n')) {

@@ -1,6 +1,6 @@
 import { classify } from './classify';
 import type { Address, Message, Thread } from './schemas';
-import { ownWords } from './text';
+import { ownWords, withoutQuotedReply } from './text';
 import type { FolderMap } from './views';
 
 const SNIPPET_LENGTH = 180;
@@ -62,6 +62,25 @@ function unique(addresses: readonly Address[]): Address[] {
 
 export function byDate(messages: readonly Message[]): Message[] {
   return [...messages].sort((a, b) => a.sentAt - b.sentAt);
+}
+
+/** A message and the part of its text that counts, such as in a search or for a model. */
+export interface MailText {
+  message: Message;
+  text: string;
+}
+
+/** What a message adds to its conversation: its text without the history below it, or all of a forward. */
+export function newText({ subject, text }: Pick<Message, 'subject' | 'text'>): string {
+  return isForward(subject) ? text : withoutQuotedReply(text);
+}
+
+/** A whole conversation, oldest first. What stands below its oldest message is nowhere else, so it is kept. */
+export function newTexts(messages: readonly Message[]): MailText[] {
+  return byDate(messages).map((message, index) => ({
+    message,
+    text: index === 0 ? message.text : newText(message),
+  }));
 }
 
 /** Builds the list row. State that no provider knows about is carried over from `previous`. */
