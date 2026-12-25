@@ -1,11 +1,13 @@
 import {
   htmlToText,
+  isPicture,
   newId,
   RecipientSchema,
   type Account,
   type Attachment,
   type Draft,
   type Message,
+  type OutboxItem,
 } from '@relaymail/mail-core';
 import { toast } from 'sonner';
 import { blankDraft, forwardDraft, mailtoDraft, replyDraft } from '../composer/new-draft';
@@ -22,7 +24,7 @@ const SAVE_AFTER = 500;
 /** Gmail and Outlook both refuse more than this. */
 const MAX_BYTES = 25 * 1024 * 1024;
 /** A toast keeps its old options until they are replaced. */
-const plain = { action: undefined, duration: undefined };
+const plain = { action: undefined, duration: undefined, description: undefined };
 const MENTIONS_FILE = /\b(?:attached|attachments?|attaching|enclosed)\b/i;
 
 function problemWith(draft: Draft): Notice | null {
@@ -57,8 +59,8 @@ export function createComposeActions({ engine, platform }: Services) {
   const adding = new Map<string, Promise<boolean>>();
   /** Messages the user wants to hear the end of, by their id in the outbox. */
   const leaving = new Map<string, Draft>();
-  /** Those of them that wait for a connection, which the user has been told. */
-  const delayed = new Set<string>();
+  /** The messages with a problem, and the state they were in when the user was told about it. */
+  const told = new Map<string, OutboxItem['state']>();
   /** Messages whose files are being loaded before they are forwarded. */
   const forwarding = new Set<string>();
 
@@ -166,7 +168,6 @@ export function createComposeActions({ engine, platform }: Services) {
       leaving.set(itemId, current.draft);
       return reportSent();
     }
-    delayed.delete(itemId);
     toast.dismiss(itemId);
     await engine.save('drafts', [item.draft]);
     openDraft(item.draft, place);
@@ -176,32 +177,39 @@ export function createComposeActions({ engine, platform }: Services) {
     }
   }
 
+  /** Says that a message is late or was not sent. Scheduled ones are in the outbox without anybody watching. */
+  function reportProblem({ id, draft, state, error, isUncertain }: OutboxItem): void {
+    if (error === null) told.delete(id);
+    if (error === null || state === 'sending' || told.get(id) === state) return;
+    told.set(id, state);
+    const name = draft.subject.trim() ? `“${draft.subject}”` : 'Your message';
+    if (state === 'queued') {
+      const description = `${error} Your message goes out when there is a connection.`;
+      toast.info(`${name} has not left yet`, { id, description, duration: 10_000 });
+    } else {
+      const description = `${error} The message is under Scheduled.`;
+      const what = isUncertain ? 'may not have been sent' : 'was not sent';
+      toast.error(`${name} ${what}`, { ...plain, id, description });
+    }
+  }
+
   /** Follows messages out of the outbox, so the user hears whether they were really sent. */
   async function reportSent(): Promise<void> {
-    if (leaving.size === 0) return;
+    // A message that is added while this waits is missing in what it reads.
+    const followed = [...leaving];
     const items = new Map((await engine.store.outbox.all()).map((item) => [item.id, item]));
     const drafts = new Set((await engine.store.drafts.all()).map((draft) => draft.id));
-    for (const [id, draft] of leaving) {
-      const item = items.get(id);
-      if (item && item.state !== 'failed') {
-        if (item.error !== null && !delayed.has(id)) {
-          delayed.add(id);
-          const text = `${item.error} Your message goes out when there is a connection.`;
-          toast.info(text, { id, duration: 10_000 });
-        }
-        continue;
-      }
-      leaving.delete(id);
-      delayed.delete(id);
-      if (item) toast.error(`Not sent. ${item.error ?? ''} It is waiting under Scheduled.`, { ...plain, id });
+    for (const item of items.values()) {
+      if (item.state === 'failed') leaving.delete(item.id);
+      reportProblem(item);
+    }
+    for (const [id, draft] of followed) {
+      if (items.has(id) || !leaving.delete(id)) continue;
       // It never left when it is a draft again, which another tab can do, or when its account was removed.
-      else if (drafts.has(draft.id) || !engine.accounts.has(draft.accountId)) toast.dismiss(id);
+      if (drafts.has(draft.id) || !engine.accounts.has(draft.accountId)) toast.dismiss(id);
       else toast.success('Message sent', { ...plain, id });
     }
   }
-  engine.subscribe(({ kinds }) => {
-    if (kinds.has('outbox')) void reportSent();
-  });
   window.addEventListener('pagehide', () => {
     for (const id of [...saveTimers.keys()]) void saveDraft(id);
   });
@@ -268,14 +276,29 @@ export function createComposeActions({ engine, platform }: Services) {
   /** Copies a file into the store. It is sent from there. */
   async function storeFile(file: File, inline: boolean): Promise<Attachment> {
     const id = newId();
+    const name = file.name || 'image.png';
     await engine.save('blobs', [{ id, base64: await fileToBase64(file) }]);
     return {
       id,
-      name: file.name || 'image.png',
+      name,
       mimeType: file.type || 'application/octet-stream',
       size: file.size,
-      contentId: inline ? id : null,
+      // Pictures that browsers can't show, such as photos in HEIC, are attached instead.
+      contentId: inline && isPicture(file.type, name) ? id : null,
     };
+  }
+
+  /** Stores a file of a message once more, for a draft. Null stands for a picture that is out of reach. */
+  async function copyFile(message: Message, file: Attachment): Promise<Attachment | null> {
+    const copy = { ...file, id: newId() };
+    try {
+      await engine.save('blobs', [{ id: copy.id, base64: await engine.attachment(message, file) }]);
+    } catch (error) {
+      // The text can go without a picture, but nobody should pass a message on without its files by mistake.
+      if (file.contentId === null) throw error;
+      return null;
+    }
+    return copy;
   }
 
   /** Lets `send` wait for files that are being read. */
@@ -320,13 +343,14 @@ export function createComposeActions({ engine, platform }: Services) {
       const toastId = `forward-${message.id}`;
       const patience = setTimeout(() => toast.loading('Loading the attached files…', { id: toastId }), 400);
       try {
-        const copies = message.attachments.map(async (file) => {
-          const copy = { ...file, id: newId() };
-          await engine.save('blobs', [{ id: copy.id, base64: await engine.attachment(message, file) }]);
-          return copy;
-        });
-        openDraft(forwardDraft(message, account, await Promise.all(copies)), 'window');
-        toast.dismiss(toastId);
+        const copies = await Promise.all(message.attachments.map((file) => copyFile(message, file)));
+        const loaded = copies.filter((copy) => copy !== null);
+        openDraft(forwardDraft(message, account, loaded), 'window');
+        if (loaded.length === copies.length) toast.dismiss(toastId);
+        else {
+          const text = 'Some pictures in the text could not be loaded, so they are left out.';
+          toast.warning(text, { id: toastId, duration: 10_000 });
+        }
       } catch (error) {
         const reason = error instanceof Error ? error.message : '';
         toast.error(`The attached files could not be loaded. ${reason}`, { id: toastId });
@@ -379,5 +403,17 @@ export function createComposeActions({ engine, platform }: Services) {
     },
     /** Pulls a scheduled or failed message back into the composer. */
     editOutgoing: (itemId: string) => takeBack(itemId, 'window'),
+    /** Keeps the user posted about the outbox, and about what was in it when the app was closed. */
+    followOutbox(): () => void {
+      void engine.store.outbox.all().then((items) => {
+        for (const { id, draft, state, scheduled } of items) {
+          if (!scheduled && state !== 'failed') leaving.set(id, draft);
+        }
+        return reportSent();
+      });
+      return engine.subscribe(({ kinds }) => {
+        if (kinds.has('outbox')) void reportSent();
+      });
+    },
   };
 }

@@ -99,7 +99,7 @@ export class FakeServer {
   /** More mail for every account. The folder is one of those in `firstPage`. */
   letters: Letter[] = [];
   added: unknown = null;
-  /** Why the mail server refuses every change. */
+  /** Why the mail server refuses every change and every message. */
   refusal: string | null = null;
   /** Sending a message takes until this is over. */
   delivery: Promise<void> | null = null;
@@ -137,6 +137,7 @@ export class FakeServer {
     }
     if (operation === 'send') {
       const { message: mail } = request.postDataJSON() as { message: SentMessage };
+      if (this.refusal) return json({ error: { code: 'change-rejected', message: this.refusal } });
       this.sent.push(mail);
       await this.delivery;
       const { subject } = mail;

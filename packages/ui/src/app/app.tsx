@@ -48,6 +48,7 @@ function useHost({ platform, actions, onKeyDown }: Runtime): void {
   );
 
   useEffect(() => void actions.finishSignIn(), [actions]);
+  useEffect(() => actions.followOutbox(), [actions]);
 
   useEffect(() => {
     window.addEventListener('keydown', onKeyDown);

@@ -62,7 +62,12 @@ export class Outbox {
     const interrupted = (await this.#options.items.all()).filter((item) => item.state === 'sending');
     if (interrupted.length === 0) return;
     await this.#options.items.put(
-      interrupted.map((item) => ({ ...item, state: 'failed' as const, error: INTERRUPTED_MESSAGE })),
+      interrupted.map((item) => ({
+        ...item,
+        state: 'failed' as const,
+        error: INTERRUPTED_MESSAGE,
+        isUncertain: true,
+      })),
     );
     this.#options.onChange();
   }

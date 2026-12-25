@@ -542,7 +542,9 @@ describe('sending', () => {
     await engine.outbox.recover();
     clock = start + 60_000;
     await engine.tick();
-    expect(await store.outbox.all()).toMatchObject([{ state: 'failed', error: INTERRUPTED_MESSAGE }]);
+    expect(await store.outbox.all()).toMatchObject([
+      { state: 'failed', error: INTERRUPTED_MESSAGE, isUncertain: true },
+    ]);
   });
 
   it('waits when there is no connection and sends the message later', async () => {
