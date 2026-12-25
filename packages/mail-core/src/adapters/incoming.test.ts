@@ -70,10 +70,15 @@ it('lists a picture as a file unless the text shows it', () => {
     part('image/heic', { id: 'photo', contentId: 'photo@x', name: 'photo.heic' }),
     part('application/x-msdownload', { id: 'program', contentId: 'tool@x', name: 'tool.exe' }),
     part('image/png', { id: 'disguised', contentId: 'bill@x', name: 'bill.exe' }),
+    // This one can hold a script, which runs once somebody opens the file.
+    part('image/svg+xml', { id: 'drawing', contentId: 'plan@x', name: 'plan.svg' }),
+    // The text can only show one file for each content id.
+    part('image/png', { id: 'second', contentId: 'logo@x', name: 'logo.png' }),
   );
   const html =
     '<img src="cid:logo@x"><IMG alt="" SRC = \'cid:map&amp;key%40x\'><p style="background: url(cid:paper@x)">' +
-    '<img src="cid:photo@x"><img src=cid:tool@x width=0><img src="cid:bill@x">';
+    '<img src="cid:photo@x"><img src=cid:tool@x width=0><img src="cid:bill@x">' +
+    '<img src="cid:plan@x">';
   const { attachments } = show(root, { 'text/html': html });
   expect(attachments.map(({ id, contentId }) => [id, contentId])).toEqual([
     ['shown', 'logo@x'],
@@ -83,6 +88,8 @@ it('lists a picture as a file unless the text shows it', () => {
     ['photo', null],
     ['program', null],
     ['disguised', null],
+    ['drawing', null],
+    ['second', null],
   ]);
 });
 
@@ -113,6 +120,12 @@ it('shows only the beginning of a message that is too long', () => {
   const { text } = show(part('text/plain'), { 'text/plain': 'a'.repeat(5_000_000) });
   expect(text.slice(0, 80)).toMatch(/^\[This message is very long.*\]\n\na+$/);
   expect(text.length).toBeLessThan(2_100_000);
+});
+
+it('lists the pictures that belong to the missing end of a long message', () => {
+  const root = box('related', part('text/html'), part('image/png', { contentId: 'end@x', name: 'end.png' }));
+  const html = `<p>${'a'.repeat(5_000_000)}</p><img src="cid:end@x">`;
+  expect(show(root, { 'text/html': html }).attachments).toMatchObject([{ name: 'end.png', contentId: null }]);
 });
 
 it('reads text that is UTF-8, whatever its header says, and text that is not', () => {

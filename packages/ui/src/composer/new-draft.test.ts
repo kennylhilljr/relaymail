@@ -93,12 +93,12 @@ it('takes the pictures in the text along when a message is forwarded', () => {
   expect(replyDraft('reply', { ...message, html }, account).quote).not.toContain('<img');
 });
 
-it('shows a picture that the text hides as a file when a message is forwarded', () => {
+it('leaves the spacers of designed mail in the text when it is forwarded', () => {
   const html = '<p>Hi <img src="cid:dot@mail" width="1" height="1"></p>';
   const dot = { id: 'a', name: 'dot.png', mimeType: 'image/png', size: 9, contentId: 'dot@mail' };
   const draft = forwardDraft({ ...message, html }, account, [dot]);
-  expect(draft.quote).not.toContain('<img');
-  expect(draft.attachments).toEqual([{ ...dot, contentId: null }]);
+  expect(draft.quote).toContain('<img src="cid:a"');
+  expect(draft.attachments).toEqual([{ ...dot, contentId: 'a' }]);
 });
 
 it('survives a percent sign that encodes nothing', () => {

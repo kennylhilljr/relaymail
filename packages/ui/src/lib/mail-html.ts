@@ -157,7 +157,8 @@ const NO_PICTURES: ReadonlyMap<string, string> = new Map();
 
 /**
  * The original as it goes out in a reply or a forward: without its styles, and without tracking pixels, which would
- * report on the people who get it. Pictures that came with it stay only if `copies` has a new content id for them.
+ * report on the people who get it. Pictures that came with it can't do that. They stay if `copies` has a new content
+ * id for them.
  */
 export function quotableHtml(source: string, copies = NO_PICTURES): string {
   const root = DOMPurify.sanitize(isTangled(source) ? textOnly(source) : source, {
@@ -170,8 +171,8 @@ export function quotableHtml(source: string, copies = NO_PICTURES): string {
   for (const image of root.querySelectorAll('img')) {
     const contentId = contentIdOf(image);
     const copy = contentId === null ? undefined : copies.get(contentId);
-    if (isTracker(image) || (contentId !== null && copy === undefined)) image.remove();
-    else if (copy !== undefined) image.setAttribute('src', `cid:${copy}`);
+    if (copy !== undefined) image.setAttribute('src', `cid:${copy}`);
+    else if (contentId !== null || isTracker(image)) image.remove();
   }
   return root.innerHTML;
 }

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { picturesIn } from '../pictures';
 import type {
   Account,
   Address,
@@ -20,7 +19,7 @@ import {
   plainLineEnds,
   readHeaders,
   sentCopy,
-  toAttachment,
+  toAttachments,
 } from './incoming';
 import { buildMime } from './mime';
 import {
@@ -272,20 +271,17 @@ export function createGraphAdapter(
       if (isNotFound(error)) return [];
       throw error;
     });
-    const shown = picturesIn(html);
-    return files.map((file) => {
+    const parts = files.map((file) => {
       const isMessage = file['@odata.type'] === '#microsoft.graph.itemAttachment';
-      return toAttachment(
-        {
-          id: file.id,
-          name: (file.name ?? '') + (isMessage && file.name ? '.eml' : ''),
-          type: isMessage ? 'message/rfc822' : (file.contentType ?? ''),
-          size: file.size,
-          contentId: file.contentId?.replace(/^<|>$/g, '') ?? null,
-        },
-        shown,
-      );
+      return {
+        id: file.id,
+        name: (file.name ?? '') + (isMessage && file.name ? '.eml' : ''),
+        type: isMessage ? 'message/rfc822' : (file.contentType ?? ''),
+        size: file.size,
+        contentId: file.contentId?.replace(/^<|>$/g, '') ?? null,
+      };
     });
+    return toAttachments(parts, html);
   }
 
   async function toMessage(entry: GraphMessage, folder: string): Promise<Message> {

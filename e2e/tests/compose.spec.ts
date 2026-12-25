@@ -234,7 +234,7 @@ test('a forwarded message keeps the pictures in its text', async ({ app, server 
   await app.open();
   await app.thread('Our new office').click();
   await app.press('f');
-  await app.composer.getByRole('button', { name: 'Quoted text' }).click();
+  await app.composer.getByRole('button', { name: 'Quoted text with 1 picture' }).click();
   const quote = app.composer.locator('iframe').contentFrame();
   await expect(quote.getByAltText('Map')).toHaveAttribute('src', `data:image/png;base64,${PIXEL}`);
 

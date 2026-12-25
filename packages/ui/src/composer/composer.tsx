@@ -28,7 +28,7 @@ import {
 import { IconButton } from '../components/ui/icon-button';
 import { Select } from '../components/ui/input';
 import { cn } from '../lib/cn';
-import { formatSize } from '../lib/format';
+import { formatSize, plural } from '../lib/format';
 import { fileIcon } from '../reader/attachments';
 import { HtmlPreview, useInlineImages } from '../reader/html-body';
 import { useUi, type OpenComposer } from '../state/ui';
@@ -166,7 +166,13 @@ function QuotedText({ draft, change }: { draft: Draft; change: (patch: Partial<D
   const { engine } = useRuntime();
   const [isShown, setIsShown] = useState(false);
   const images = useInlineImages(draft, async ({ id }) => (await engine.store.blobs.get(id))?.base64 ?? '');
-  if (draft.quote === null) return null;
+  const { quote } = draft;
+  if (quote === null) return null;
+  // They go out with the message, also those that its design hides.
+  const pictures = draft.attachments.filter(
+    ({ contentId }) => contentId !== null && quote.includes(`cid:${contentId}`),
+  ).length;
+  const label = pictures > 0 ? `Quoted text with ${plural(pictures, 'picture')}` : 'Quoted text';
   return (
     <div className="mt-3">
       <Button
@@ -177,11 +183,11 @@ function QuotedText({ draft, change }: { draft: Draft; change: (patch: Partial<D
         onClick={() => setIsShown(!isShown)}
       >
         <Ellipsis aria-hidden />
-        {isShown ? 'Hide quoted text' : 'Quoted text'}
+        {isShown ? 'Hide quoted text' : label}
       </Button>
       {isShown && images && (
         <div className="mt-2">
-          <HtmlPreview id={`quote-${draft.id}`} title="Quoted text" html={draft.quote} images={images} />
+          <HtmlPreview id={`quote-${draft.id}`} title="Quoted text" html={quote} images={images} />
           <Button size="sm" variant="outline" className="mt-2" onClick={() => change({ quote: null })}>
             Leave it out
           </Button>

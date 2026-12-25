@@ -82,21 +82,25 @@ export function limitText(text: string, isHtml: boolean, isCut = false): string 
   return isHtml ? `<p><em>${CUT_NOTICE}</em></p>${start}` : `[${CUT_NOTICE}]\n\n${start}`;
 }
 
-/** `shown` has the content ids of the pictures in the text, see `picturesIn`. */
-export function toAttachment(
-  { id, name, type, size, contentId }: Pick<MimePart, 'id' | 'name' | 'type' | 'size' | 'contentId'>,
-  shown: ReadonlySet<string>,
-): Attachment {
-  const clean = cleanName(name);
-  const isShown = contentId !== null && shown.has(contentId) && isPicture(type, clean);
-  return {
-    id,
-    name: clean || (UNNAMED.get(type) ?? 'Unnamed file'),
-    mimeType: type || 'application/octet-stream',
-    size,
-    // What the text doesn't show is listed as a file, or nobody would find it.
-    contentId: isShown ? contentId : null,
-  };
+/** Describes the files that came with a message. `html` is its text the way the app keeps it. */
+export function toAttachments(
+  files: readonly Pick<MimePart, 'id' | 'name' | 'type' | 'size' | 'contentId'>[],
+  html: string,
+): Attachment[] {
+  const shown = picturesIn(html);
+  return files.map(({ id, name, type, size, contentId }) => {
+    const clean = cleanName(name);
+    // The text shows one file for each content id, so the next one with the same id is listed.
+    const isShown = contentId !== null && isPicture(type, clean) && shown.delete(contentId);
+    return {
+      id,
+      name: clean || (UNNAMED.get(type) ?? 'Unnamed file'),
+      mimeType: type || 'application/octet-stream',
+      size,
+      // What the text doesn't show is listed as a file, or nobody would find it.
+      contentId: isShown ? contentId : null,
+    };
+  });
 }
 
 /** Puts the message together. `read` returns the decoded text of a part, and `isCut` says that some is missing. */
@@ -107,17 +111,13 @@ export function composeContent(
 ): Pick<Message, 'text' | 'html' | 'attachments'> {
   const join = (parts: readonly MimePart[]) => plainLineEnds(parts.map(read).join('\n'));
   const isRich = blocks.some(({ html }) => html.length > 0);
-  const html = isRich
-    ? blocks
-        .map((block) => (block.html.length > 0 ? join(block.html) : textToHtml(join(block.text))))
-        .join('\n')
-    : null;
+  const toHtml = ({ text, html }: Block) => (html.length > 0 ? join(html) : textToHtml(join(text)));
+  const html = isRich ? limitText(blocks.map(toHtml).join('\n'), true, isCut) : null;
   const text = blocks.map((block) => join(block.text).trim() || htmlToText(join(block.html))).join('\n\n');
-  const shown = picturesIn(html ?? '');
   return {
     text: limitText(text.trim(), false, isCut),
-    html: html === null ? null : limitText(html, true, isCut),
-    attachments: files.map((file) => toAttachment(file, shown)),
+    html,
+    attachments: toAttachments(files, html ?? ''),
   };
 }
 
