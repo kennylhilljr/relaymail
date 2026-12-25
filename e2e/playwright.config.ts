@@ -7,6 +7,9 @@ export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
+  // Every test starts by storing the 10,000 conversations of the demo, which takes a busy computer a while.
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
   reporter: 'list',
   use: { baseURL: URL, trace: 'retain-on-failure' },
   projects: [

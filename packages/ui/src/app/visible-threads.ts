@@ -15,7 +15,6 @@ type Inputs = readonly [readonly Thread[], FolderMap, Screen['view'], readonly s
 function compute([threads, folders, view, searchIds, searchText, splitInbox]: Inputs): readonly Thread[] {
   if (view.kind === 'drafts' || view.kind === 'scheduled') return [];
   if (view.kind === 'search') {
-    // The result stays as it was found, so reading a message doesn't take it out of "is:unread".
     const byId = new Map(threads.map((thread) => [thread.id, thread]));
     const found = searchIds.flatMap((id) => byId.get(id) ?? []);
     if (/\bin:(?:trash|spam)\b/i.test(searchText)) return found;

@@ -91,6 +91,24 @@ export function createMailActions({ engine, search, queries }: Services) {
     });
   }
 
+  /** The ids of matching conversations. Those that `shown` returns once the index has answered stay in. */
+  async function lookUp(text: string, shown: () => readonly string[]): Promise<string[]> {
+    const query = parseQuery(text);
+    const [ranked, labels] = await Promise.all([
+      query.text ? search.search(query.text) : [],
+      engine.store.labels.all(),
+    ]);
+    const found = findThreads(
+      query,
+      new Map(engine.threads.map((thread) => [thread.id, thread])),
+      ranked,
+      engine.folders,
+      new Map(labels.map((label) => [label.id, label])),
+      new Set(shown()),
+    );
+    return found.map(({ id }) => id);
+  }
+
   async function find(text: string): Promise<void> {
     const { view } = useUi.getState();
     if (view.kind !== 'search') viewBeforeSearch = view;
@@ -98,26 +116,24 @@ export function createMailActions({ engine, search, queries }: Services) {
     latestSearch += 1;
     const request = latestSearch;
     useUi.setState({ searchText: text });
-    const query = parseQuery(text);
-    const [ranked, labels] = await Promise.all([
-      query.text ? search.search(query.text) : [],
-      engine.store.labels.all(),
-    ]);
+    const searchIds = await lookUp(text, () => []);
     if (request !== latestSearch) return;
-    const found = findThreads(
-      query,
-      new Map(engine.threads.map((thread) => [thread.id, thread])),
-      ranked,
-      engine.folders,
-      new Map(labels.map((label) => [label.id, label])),
-    );
     useUi.setState(({ activeId }) => ({
       view: { kind: 'search' },
-      searchIds: found.map(({ id }) => id),
-      activeId: found.some(({ id }) => id === activeId) ? activeId : null,
+      searchIds,
+      activeId: searchIds.find((id) => id === activeId) ?? null,
       reading: false,
       selectedIds: new Set<string>(),
     }));
+  }
+
+  /** Adds mail that has arrived since to the search on screen. */
+  async function refreshSearch(): Promise<void> {
+    const { searchText } = useUi.getState();
+    if (searchText === '') return;
+    const request = latestSearch;
+    const searchIds = await lookUp(searchText, () => useUi.getState().searchIds);
+    if (request === latestSearch) useUi.setState({ searchIds });
   }
 
   function toggleSelected(id: string): void {
@@ -136,6 +152,7 @@ export function createMailActions({ engine, search, queries }: Services) {
   return {
     go,
     find,
+    refreshSearch,
     activate,
     perform,
     toggleSelected,

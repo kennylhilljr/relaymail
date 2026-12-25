@@ -121,7 +121,8 @@ function matchesQuery(
 
 /**
  * Filters by the operators. With free text the index's ranking decides the order, and `ranked` holds its
- * thread ids. Without it the newest thread comes first.
+ * thread ids. Without it the newest thread comes first. Those in `shown` stay, whatever has changed since they
+ * were found, so that reading a message doesn't take it out of "is:unread".
  */
 export function findThreads(
   query: MailQuery,
@@ -129,9 +130,10 @@ export function findThreads(
   ranked: readonly string[],
   folders: FolderMap,
   labels: ReadonlyMap<string, Label>,
+  shown: ReadonlySet<string> = new Set(),
 ): Thread[] {
   const candidates = query.text
     ? ranked.flatMap((id) => threads.get(id) ?? [])
     : [...threads.values()].sort((a, b) => sortTime(b) - sortTime(a));
-  return candidates.filter((thread) => matchesQuery(thread, query, folders, labels));
+  return candidates.filter((thread) => shown.has(thread.id) || matchesQuery(thread, query, folders, labels));
 }

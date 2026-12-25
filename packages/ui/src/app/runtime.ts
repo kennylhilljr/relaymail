@@ -98,12 +98,9 @@ async function start(platform: Platform): Promise<Runtime> {
   if (engine.accounts.size === 0) await adopted;
   if (engine.accounts.size === 0) await seedDemo(engine, demoMailbox());
   await preload(engine, queries);
-  startIndexing(engine, services.search, () => {
-    if (!useUi.getState().indexing) return;
-    useUi.setState({ indexing: false });
-    // A search made in the meantime may have missed older mail.
-    const { view, searchText } = useUi.getState();
-    if (view.kind === 'search') void runtime.actions.find(searchText);
+  startIndexing(engine, services.search, (isDone) => {
+    useUi.setState({ indexing: !isDone });
+    void runtime.actions.refreshSearch();
   });
   startBackgroundWork(services, reloadSettings);
   return runtime;

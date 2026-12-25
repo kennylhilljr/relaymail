@@ -1,5 +1,6 @@
 import type { Locator } from '@playwright/test';
-import { expect, test } from './app';
+import { App, expect, test } from './app';
+import { google } from './server';
 
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox();
@@ -74,6 +75,28 @@ test('search forgives spelling mistakes', async ({ app, page }) => {
   await app.press('/');
   await page.keyboard.type('sara budgte');
   await expect(app.rows.first()).toContainText('Q3 budget: where we landed', { timeout: 20_000 });
+});
+
+test('new mail joins a search that is on screen, in every tab', async ({ app, page, context, server }) => {
+  const letter = (subject: string, read: boolean) => ({ folder: 'inbox', fields: { subject, read } });
+  server.accounts = [google];
+  server.letters = [letter('Lighthouse inventory', false)];
+  await app.open();
+  const other = new App(await context.newPage());
+  await other.page.route('**/api/**', (route) => server.answer(route));
+  await other.open();
+  for (const tab of [app, other]) {
+    await tab.page.getByLabel('Search mail').fill('is:unread lighthouse');
+    await expect(tab.thread('Lighthouse inventory')).toBeVisible({ timeout: 20_000 });
+  }
+
+  // What was read in the meantime stays where it is until the next search.
+  server.letters = [letter('Lighthouse inventory', true), letter('Lighthouse keys', false)];
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  for (const tab of [app, other]) {
+    await expect(tab.thread('Lighthouse keys')).toBeVisible();
+    await expect(tab.thread('Lighthouse inventory')).toBeVisible();
+  }
 });
 
 test('Focused and Other can be switched off', async ({ app, page }) => {
