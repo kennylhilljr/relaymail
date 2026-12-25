@@ -5,28 +5,35 @@
 
 export type AiProviderId = 'google' | 'anthropic' | 'openai' | 'ollama';
 
-export type CredentialName = `ai.${AiProviderId}` | `mail.${string}`;
-
-export interface CredentialStore {
-  /** False when the host has nowhere safe to keep secrets, for example an API without a master key. */
-  available(): Promise<boolean>;
-  /** Says which names have a stored value. The values themselves never come back to the UI. */
-  has(names: readonly CredentialName[]): Promise<Record<string, boolean>>;
-  set(name: CredentialName, value: string): Promise<void>;
-  remove(name: CredentialName): Promise<void>;
-}
-
 /** Settings the host needs so that it can enforce them itself, below the UI. */
 export interface AiHostPolicy {
   localOnly: boolean;
   ollamaBaseUrl: string;
 }
 
-export interface AiTransport {
-  /** Sends one request to a provider. The host adds the stored key and re-checks the policy. */
+/** Why a request got no answer. `no-host`: cloud models need the RelayMail server, which can't be reached. */
+export type HostErrorCode = 'local-only' | 'not-allowed' | 'no-key' | 'unreachable' | 'no-host';
+
+export interface AiKeys {
+  /** Why there is nowhere to keep a key, with the same meaning as in `MailHostStatus`. */
+  problem: MailHostStatus['problem'];
+  /** The providers that have a key. The keys themselves never come back to the UI. */
+  saved: readonly AiProviderId[];
+}
+
+/** Sends requests to AI providers for the UI and keeps the keys for that. */
+export interface AiHost {
+  /**
+   * Sends one request after checking the policy itself, and adds the key. Rejects with an error that has a
+   * `HostErrorCode` in `code`.
+   */
   fetch(provider: AiProviderId, url: string, init?: RequestInit): Promise<Response>;
   getPolicy(): Promise<AiHostPolicy>;
   setPolicy(patch: Partial<AiHostPolicy>): Promise<AiHostPolicy>;
+  keys(): Promise<AiKeys>;
+  /** For Ollama this is the token of a server that asks for one. */
+  saveKey(provider: AiProviderId, key: string): Promise<void>;
+  removeKey(provider: AiProviderId): Promise<void>;
 }
 
 /** Providers that sign people in on their own page. */

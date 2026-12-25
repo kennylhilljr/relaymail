@@ -15,20 +15,51 @@ export const ActionItemSchema = z.object({
 export type ActionItem = z.infer<typeof ActionItemSchema>;
 
 export const ActionsSchema = z.object({ actions: z.array(ActionItemSchema) });
+export type Actions = z.infer<typeof ActionsSchema>;
 
-export const SummarySchema = ActionsSchema.extend({
+/** Models write the parts in this order, so the points are there first. */
+export const SummarySchema = z.object({
   points: z.array(z.string()),
   decisions: z.array(z.string()),
+  actions: z.array(ActionItemSchema),
 });
 export type Summary = z.infer<typeof SummarySchema>;
 
-export const RepliesSchema = z.object({
-  replies: z.array(z.object({ label: z.string(), text: z.string() })),
-});
+const ReplySchema = z.object({ label: z.string(), text: z.string() });
+export const RepliesSchema = z.object({ replies: z.array(ReplySchema) });
 export type Replies = z.infer<typeof RepliesSchema>;
 
 export const TriageSchema = z.object({ category: CategorySchema, focused: z.boolean() });
 export type Triage = z.infer<typeof TriageSchema>;
+
+export interface Format<T> {
+  /** What the model has to return. Null stands for plain text. */
+  schema: z.ZodType | null;
+  /** Reads the answer. It also takes one that is still being written. */
+  read: z.ZodType<T>;
+}
+
+/** Keeps the entries of a list that have all their parts already. */
+const complete = <T>(entry: z.ZodType<T>) =>
+  z
+    .array(z.unknown())
+    .catch([])
+    .transform((entries) => entries.flatMap((item) => entry.safeParse(item).data ?? []));
+
+const lines = complete(z.string().trim().min(1));
+const actions = complete(ActionItemSchema);
+
+export const SUMMARY: Format<Summary> = {
+  schema: SummarySchema,
+  read: z.object({ points: lines, decisions: lines, actions }),
+};
+export const ACTIONS: Format<Actions> = { schema: ActionsSchema, read: z.object({ actions }) };
+export const REPLIES: Format<Replies> = {
+  schema: RepliesSchema,
+  read: z.object({ replies: complete(ReplySchema) }),
+};
+export const TRIAGE: Format<Triage> = { schema: TriageSchema, read: TriageSchema };
+export const TEXT: Format<string> = { schema: null, read: z.string().trim() };
 
 /** The start of the day an action item is due, or null if the model wrote something else. */
 export function dueTime(due: string | null): number | null {
