@@ -220,7 +220,7 @@ export function Composer({ composer }: { composer: OpenComposer }) {
     placeholder: 'Write your message',
     autoFocus: draft.to.length > 0,
     onChange: (html) => change({ html }),
-    addImages,
+    addFiles: addImages,
     resetKey: draft.accountId,
   });
 

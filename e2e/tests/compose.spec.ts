@@ -144,14 +144,29 @@ test('two quick clicks on Send are one message', async ({ app, page }) => {
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(1);
 });
 
-test('a message waits for its time under Scheduled', async ({ app, page }) => {
+test('a message waits for its time under Scheduled, and then for a connection', async ({
+  app,
+  page,
+  server,
+}) => {
+  await page.clock.install();
+  server.accounts = [google];
+  await app.open();
   await write(app, 'Good morning');
+  await app.composer.getByLabel('From').selectOption({ label: 'Kim Rivera (kim@example.com)' });
   await app.composer.getByRole('button', { name: 'Send later' }).click();
   await expect(page.getByText('RelayMail has to be open at that time.')).toBeVisible();
   await page.getByRole('button', { name: /^Tomorrow morning/ }).click();
   await expect(app.composer).toHaveCount(0);
   await app.press('g', 'c');
   await expect(page.getByRole('listitem').filter({ hasText: 'Good morning' })).toContainText('Tomorrow');
+
+  server.isRunning = false;
+  await page.clock.fastForward('48:00:00');
+  await expect(page.getByText('“Good morning” has not left yet')).toBeVisible();
+  server.isRunning = true;
+  await page.clock.fastForward(31_000);
+  await expect(page.getByText('Message sent')).toBeVisible();
 });
 
 test('it asks before a message goes out without what it needs', async ({ app }) => {
@@ -220,6 +235,12 @@ test('files, pictures and templates end up in the message', async ({ app, page }
     .setInputFiles({ name: 'photo.heic', mimeType: 'image/heic', buffer: Buffer.from('ftypheic') });
   await expect(app.composer.getByRole('list', { name: 'Attached files' })).toContainText('photo.heic');
   await expect(app.composer.getByLabel('Message').locator('img[src^="data:"]')).toHaveCount(1);
+  await app.composer.getByLabel('Message').evaluate((editor) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File(['One. Two.'], 'terms.pdf', { type: 'application/pdf' }));
+    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await expect(app.composer.getByRole('list', { name: 'Attached files' })).toContainText('terms.pdf');
 
   await app.composer.getByRole('button', { name: 'Templates' }).click();
   await page.getByRole('menuitem', { name: 'Got it' }).click();

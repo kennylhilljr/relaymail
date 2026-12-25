@@ -190,6 +190,8 @@ export function createComposeActions({ engine, platform }: Services) {
     told.set(id, state);
     const name = draft.subject.trim() ? `“${draft.subject}”` : 'Your message';
     if (state === 'queued') {
+      // Whoever hears that it is late also hears that it has left.
+      leaving.set(id, draft);
       const description = `${error} Your message goes out when there is a connection.`;
       toast.info(`${name} has not left yet`, { id, description, duration: 10_000 });
     } else {

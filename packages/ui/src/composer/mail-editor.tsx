@@ -1,4 +1,4 @@
-import { htmlToText, isPicture, type Attachment } from '@relaymail/mail-core';
+import { htmlToText, type Attachment } from '@relaymail/mail-core';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from '@tiptap/extension-image';
 import { Placeholder } from '@tiptap/extensions';
@@ -61,14 +61,14 @@ interface MailEditorOptions {
   placeholder: string;
   autoFocus?: boolean;
   onChange: (html: string) => void;
-  /** Stores pasted pictures. Without it, pasting a picture does nothing. */
-  addImages?: (files: File[]) => Promise<Attachment[]>;
+  /** Stores pasted files. Without it, pasting a file does nothing. */
+  addFiles?: (files: File[]) => Promise<Attachment[]>;
   /** The editor starts over with `html` when this changes. */
   resetKey?: string;
 }
 
 export function useMailEditor(options: MailEditorOptions): Editor {
-  const { html, label, placeholder, autoFocus = false, onChange, addImages, resetKey } = options;
+  const { html, label, placeholder, autoFocus = false, onChange, addFiles, resetKey } = options;
   const [extensions] = useState(() => createExtensions(placeholder));
   return useEditor(
     {
@@ -90,11 +90,11 @@ export function useMailEditor(options: MailEditorOptions): Editor {
         },
         handlePaste(view, event) {
           const clipboard = event.clipboardData;
-          const images = [...(clipboard?.files ?? [])].filter(({ type }) => isPicture(type));
+          const files = [...(clipboard?.files ?? [])];
           // Office programs add a picture of the text they copy. The text is what people want.
           const text = htmlToText(clipboard?.getData('text/html') ?? '') || clipboard?.getData('text/plain');
-          if (images.length === 0 || text || !addImages) return false;
-          void addImages(images).then((files) => insertImages(view, files));
+          if (files.length === 0 || text || !addFiles) return false;
+          void addFiles(files).then((added) => insertImages(view, added));
           return true;
         },
         // Dropped files become attachments, which the composer around the editor takes care of.
