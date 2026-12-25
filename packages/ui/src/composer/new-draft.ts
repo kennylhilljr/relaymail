@@ -1,5 +1,6 @@
 import {
   baseSubject,
+  conversationIdOf,
   escapeHtml,
   formatAddress,
   newId,
@@ -84,7 +85,7 @@ export function replyDraft(kind: 'reply' | 'reply-all', message: Message, accoun
   const to = pick(all ? [...sender, ...message.to] : sender, all ? [me] : []);
   const intro = `On ${formatFull(message.sentAt)}, ${formatAddress(message.from)} wrote:`;
   return blankDraft(account, {
-    threadId: message.threadId,
+    threadId: conversationIdOf(message.threadId),
     inReplyTo: message.messageId,
     references: message.messageId ? [...message.references, message.messageId] : message.references,
     to,

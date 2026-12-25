@@ -1,7 +1,7 @@
 import { classify } from './classify';
 import type { Address, Message, Thread } from './schemas';
 import { withoutQuotedReply } from './text';
-import { splitConversation, type FolderMap } from './views';
+import type { FolderMap } from './views';
 
 const SNIPPET_LENGTH = 180;
 
@@ -27,6 +27,30 @@ export function threadKey(message: Pick<Message, 'messageId' | 'references' | 'i
   return message.references[0] ?? message.messageId ?? message.id;
 }
 
+/** The provider's id of a conversation. Its ordinary thread has the same one. */
+export function conversationIdOf(threadId: string): string {
+  return threadId.replace(/^(?:trash|spam):/, '');
+}
+
+/** All threads that messages of the same conversation can be in, the ordinary one first. */
+export function siblingIds(threadId: string): string[] {
+  const id = conversationIdOf(threadId);
+  return [id, `trash:${id}`, `spam:${id}`];
+}
+
+/**
+ * Gives a message the thread that goes with its folder. Deleted mail and spam form threads of their own, apart from
+ * the conversation they were part of. Anybody can copy the header that makes a message join a conversation, so spam
+ * would otherwise show up between the messages of people the user trusts, and a reply or a delete could hit the wrong
+ * mail.
+ */
+export function inItsThread(message: Message, folders: FolderMap): Message {
+  const id = conversationIdOf(message.threadId);
+  const role = folders.get(message.folderId)?.role;
+  const threadId = role === 'trash' || role === 'spam' ? `${role}:${id}` : id;
+  return threadId === message.threadId ? message : { ...message, threadId };
+}
+
 function unique(addresses: readonly Address[]): Address[] {
   const byEmail = new Map<string, Address>();
   for (const address of addresses) {
@@ -41,14 +65,8 @@ export function byDate(messages: readonly Message[]): Message[] {
 }
 
 /** Builds the list row. State that no provider knows about is carried over from `previous`. */
-export function buildThread(
-  messages: readonly Message[],
-  myEmail: string,
-  folders: FolderMap,
-  previous?: Thread,
-): Thread {
-  const all = byDate(messages);
-  const { messages: sorted } = splitConversation(all, folders);
+export function buildThread(messages: readonly Message[], myEmail: string, previous?: Thread): Thread {
+  const sorted = byDate(messages);
   const first = sorted[0];
   const latest = sorted.at(-1);
   if (!first || !latest) throw new Error('A thread needs at least one message');
@@ -61,7 +79,7 @@ export function buildThread(
     snippet: toSnippet(latest.text),
     participants: unique(sorted.map((message) => message.from)),
     recipients: unique([...latest.to, ...latest.cc]),
-    folderIds: [...new Set(all.map((message) => message.folderId))],
+    folderIds: [...new Set(sorted.map((message) => message.folderId))],
     labelIds: [...new Set(sorted.flatMap((message) => message.labelIds))],
     lastMessageAt: latest.sentAt,
     messageCount: sorted.length,

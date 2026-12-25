@@ -1,5 +1,6 @@
 import type {
   Account,
+  Address,
   Category,
   Folder,
   FolderRole,
@@ -35,9 +36,12 @@ function moveMessage(message: Message, target: MoveTarget, account: Account, fol
   if (!to || to.accountId !== accountId) throw new Error('That folder belongs to another account');
   if (to.role === 'trash' || to.role === 'spam') return { ...message, folderId: to.id };
 
-  // Filing a conversation leaves your own replies in Sent, and puts them back there after a restore.
-  const isMine = message.from.email.toLowerCase() === account.email.toLowerCase();
-  return { ...message, folderId: isMine ? folderWithRole(folders, accountId, 'sent').id : to.id };
+  // Filing a conversation leaves your own replies in Sent, and a restore puts them back there. Spam that claims to
+  // come from you is usually addressed to you as well.
+  const isMe = ({ email }: Address) => email.toLowerCase() === account.email.toLowerCase();
+  const isSent = folders.get(message.folderId)?.role === 'sent';
+  const isMine = isMe(message.from) && ![...message.to, ...message.cc, ...message.bcc].some(isMe);
+  return { ...message, folderId: isSent || isMine ? folderWithRole(folders, accountId, 'sent').id : to.id };
 }
 
 function withLabel(message: Message, labelId: string, on: boolean): Message {

@@ -1,7 +1,7 @@
 import MiniSearch, { type SearchOptions } from 'minisearch';
 import type { Message, Thread } from '../schemas';
 import { withoutQuotedReply } from '../text';
-import { byDate } from '../threads';
+import { byDate, isForward } from '../threads';
 
 export interface SearchDoc {
   id: string;
@@ -29,13 +29,10 @@ const ENOUGH = 5;
 /** Allows one wrong letter in short words and two in longer ones, enough for "budgte". */
 const typos = (term: string) => (term.length >= 6 ? 2 : term.length >= 4 ? 1 : false);
 
-/**
- * Leaves out the history below each message. The oldest message keeps it, because what came before the
- * conversation, such as a message somebody forwarded, is nowhere else.
- */
+/** Leaves out the history below each message, except where it is nowhere else: in the oldest one, and in a forward. */
 function searchableText(messages: readonly Message[]): string {
   return byDate(messages)
-    .map(({ text }, index) => (index === 0 ? text : withoutQuotedReply(text)))
+    .map(({ subject, text }, index) => (index === 0 || isForward(subject) ? text : withoutQuotedReply(text)))
     .reverse()
     .join('\n')
     .slice(0, BODY_LIMIT);

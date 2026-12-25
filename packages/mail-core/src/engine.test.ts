@@ -65,6 +65,8 @@ beforeEach(async () => {
 const subjects = (view: ThreadView) =>
   threadsInView(engine.threads, view, engine.folders).map((t) => t.subject);
 const inbox: ThreadView = { kind: 'inbox', accountId: null, tab: 'all' };
+const rowsIn = (role: string) =>
+  threadsInView(engine.threads, { kind: 'folder', folderId: `demo-work/${role}` }, engine.folders);
 const threadOf = (subject: string) => engine.threads.find((thread) => thread.subject === subject)!;
 const budget = 'Q3 budget: where we landed';
 
@@ -122,30 +124,84 @@ describe('threads', () => {
     expect(threadOf(budget)).toMatchObject({ messageCount: thread.messageCount + 1, unreadCount: 2 });
   });
 
-  describe('with a message in Spam', () => {
-    const spam = (): Message => ({
+  it('restores a deleted conversation as it was, by undo or from the trash', async () => {
+    await engine.act([threadOf(budget).id], {
+      type: 'sort',
+      category: 'receipt',
+      focused: false,
+      by: 'user',
+    });
+    const thread = threadOf(budget);
+    const messages = await engine.messages(thread.id);
+    const undo = await engine.act([thread.id], { type: 'move', to: { role: 'trash' } });
+    expect(rowsIn('trash').map(({ subject }) => subject)).toContain(budget);
+    await undo();
+    expect(threadOf(budget)).toEqual(thread);
+
+    await engine.act([thread.id], { type: 'move', to: { role: 'trash' } });
+    await engine.act([threadOf(budget).id], { type: 'move', to: { role: 'inbox' } });
+    expect(threadOf(budget)).toEqual(thread);
+    expect(await engine.messages(thread.id)).toEqual(messages);
+  });
+
+  describe('with a message in Spam that claims to belong to one', () => {
+    const spam = (from = 'pay@evil.example'): Message => ({
       ...createDemoArrival(work, 0, clock),
+      from: { name: '', email: from },
       threadId: threadOf(budget).id,
       folderId: 'demo-work/spam',
+      read: false,
     });
+    const folderOf = async ({ id }: Message) => (await store.messages.get(id))?.folderId;
 
-    it('goes on as if that message had never joined', async () => {
+    it('lists the two apart', async () => {
       const thread = threadOf(budget);
       await engine.ingest(work.id, { messages: [spam()] });
-      expect(threadOf(budget)).toEqual({ ...thread, folderIds: [...thread.folderIds, 'demo-work/spam'] });
+      expect(engine.thread(thread.id)).toEqual(thread);
+      const row = rowsIn('spam').find(({ participants }) => participants[0]?.email === 'pay@evil.example');
+      expect(row).toMatchObject({ messageCount: 1, unreadCount: 1, folderIds: ['demo-work/spam'] });
     });
 
-    it('leaves it there when the rest is archived, and brings it back when asked', async () => {
-      const { id, threadId } = spam();
-      await engine.ingest(work.id, { messages: [spam()] });
-      const folderOfSpam = async () => (await store.messages.get(id))?.folderId;
-      await engine.act([threadId], { type: 'move', to: { role: 'archive' } });
-      expect(await folderOfSpam()).toBe('demo-work/spam');
+    it('deletes one without the other', async () => {
+      const { id } = threadOf(budget);
+      const message = spam();
+      await engine.ingest(work.id, { messages: [message] });
+      const row = rowsIn('spam').find(({ participants }) => participants[0]?.email === 'pay@evil.example')!;
+      const undo = await engine.act([row.id], { type: 'move', to: { role: 'trash' } });
+      expect(subjects(inbox)).toContain(budget);
+      expect(await folderOf(message)).toBe('demo-work/trash');
+      await undo();
+      expect(await folderOf(message)).toBe('demo-work/spam');
 
-      const count = (await engine.messages(threadId)).length;
-      await engine.act([threadId], { type: 'move', to: { role: 'inbox' } }, [id]);
-      expect(await folderOfSpam()).toBe('demo-work/inbox');
-      expect(await engine.messages(threadId)).toHaveLength(count + 1);
+      const count = threadOf(budget).messageCount;
+      await engine.act([id], { type: 'move', to: { role: 'trash' } });
+      const deleted = rowsIn('trash').find(({ subject }) => subject === budget)!;
+      expect(deleted.messageCount).toBe(count);
+      expect(deleted.participants.map(({ email }) => email)).not.toContain('pay@evil.example');
+      await engine.act([deleted.id], { type: 'move', to: { role: 'inbox' } });
+      expect(await folderOf(message)).toBe('demo-work/spam');
+    });
+
+    it('lets it join when it is moved to the inbox, and leaves a snooze alone', async () => {
+      const { id, messageCount } = threadOf(budget);
+      const message = spam();
+      await engine.ingest(work.id, { messages: [message] });
+      await engine.act([id], { type: 'snooze', until: start + 60_000 });
+      const { hidden } = await engine.conversation(id);
+      expect(hidden.map((one) => one.id)).toEqual([message.id]);
+      await engine.act([hidden[0]!.threadId], { type: 'move', to: { role: 'inbox' } }, [message.id]);
+      expect(engine.thread(id)).toMatchObject({
+        messageCount: messageCount + 1,
+        snoozedUntil: start + 60_000,
+      });
+    });
+
+    it('moves it to the inbox also when it was sent in my name', async () => {
+      const message = { ...spam(work.email), to: [{ name: '', email: work.email }] };
+      await engine.ingest(work.id, { messages: [message] });
+      const { hidden } = await engine.conversation(threadOf(budget).id);
+      await engine.act([hidden[0]!.threadId], { type: 'move', to: { role: 'inbox' } }, [message.id]);
+      expect(await folderOf(message)).toBe('demo-work/inbox');
     });
   });
 

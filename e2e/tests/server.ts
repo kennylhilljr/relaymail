@@ -58,6 +58,7 @@ function firstPage(accountId: string, letters: readonly Letter[]) {
       folder('archive', 'Archive', null, 'archive'),
       folder('sent', 'Sent', null, 'sent'),
       folder('spam', 'Spam', null, 'spam'),
+      folder('trash', 'Trash', null, 'trash'),
     ],
     labels: [],
     messages: [

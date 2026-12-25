@@ -14,7 +14,7 @@ const now = new Date(2026, 11, 25, 15, 30).getTime();
 const mailbox = createDemoMailbox({ now, threads: 2000 });
 const folders = new Map(mailbox.folders.map((folder) => [folder.id, folder]));
 const messages = new Map(mailbox.threads.map((thread) => [thread[0]!.threadId, thread]));
-const threads = mailbox.threads.map((thread) => buildThread(thread, 'alex@harborline.example', folders));
+const threads = mailbox.threads.map((thread) => buildThread(thread, 'alex@harborline.example'));
 const search = new SearchIndex();
 search.upsert(threads.map((thread) => toSearchDoc(thread, messages.get(thread.id)!)));
 const library: Library = {

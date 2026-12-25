@@ -2,6 +2,7 @@ import {
   findThreads,
   isEmptyQuery,
   parseQuery,
+  siblingIds,
   type Folder,
   type Label,
   type Message,
@@ -164,8 +165,10 @@ export function createMailActions({ engine, search, queries }: Services) {
     toggleSelected,
     open,
     /** Opens a conversation from somewhere else in the app, in a list that has it. */
-    reveal(id: string) {
-      if (!engine.thread(id)) return void toast('That conversation is no longer here.');
+    reveal(threadId: string) {
+      // It may have been deleted or brought back since, and then its thread is another one.
+      const id = [threadId, ...siblingIds(threadId)].find((sibling) => engine.thread(sibling));
+      if (id === undefined) return void toast('That conversation is no longer here.');
       if (!currentThreads(engine).some((thread) => thread.id === id)) go({ kind: 'all' });
       open(id);
     },

@@ -1,4 +1,5 @@
 import {
+  conversationIdOf,
   htmlToText,
   newId,
   RecipientSchema,
@@ -135,9 +136,10 @@ export function createComposeActions({ engine, platform }: Services) {
     if (!found) return;
     const { message, account } = found;
     useUi.setState({ reading: true });
-    const saved = (await engine.store.drafts.all()).find((draft) => draft.threadId === message.threadId);
+    const conversationId = conversationIdOf(message.threadId);
+    const saved = (await engine.store.drafts.all()).find((draft) => draft.threadId === conversationId);
     // Looked up after the last wait, or two quick presses would open two answers.
-    const open = useUi.getState().composers.find(({ draft }) => draft.threadId === message.threadId);
+    const open = useUi.getState().composers.find(({ draft }) => draft.threadId === conversationId);
     if (open) return focusComposer(open.draft.id);
     openDraft(saved ?? replyDraft(kind, message, account), 'thread');
   }

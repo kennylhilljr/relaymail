@@ -1,4 +1,11 @@
-import { byDate, CategorySchema, type Category, type Message, type Thread } from '@relaymail/mail-core';
+import {
+  byDate,
+  CategorySchema,
+  conversationIdOf,
+  type Category,
+  type Message,
+  type Thread,
+} from '@relaymail/mail-core';
 import { ChevronDown, Clock, EyeOff, Forward, Pencil, Reply, ReplyAll } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useCollection, useConversation, useFolders, useLabels } from '../app/queries';
@@ -53,15 +60,15 @@ function CategoryMenu({ thread }: { thread: Thread }) {
 }
 
 /** What comes after the last message: the open reply, a saved one, or the buttons to start one. */
-function Answer({ threadId }: { threadId: string }) {
+function Answer({ conversationId }: { conversationId: string }) {
   const { actions } = useRuntime();
   const composer = useUi((ui) =>
-    ui.composers.find(({ place, draft }) => place === 'thread' && draft.threadId === threadId),
+    ui.composers.find(({ place, draft }) => place === 'thread' && draft.threadId === conversationId),
   );
   const inWindow = useUi((ui) =>
-    ui.composers.some(({ place, draft }) => place === 'window' && draft.threadId === threadId),
+    ui.composers.some(({ place, draft }) => place === 'window' && draft.threadId === conversationId),
   );
-  const saved = useCollection('drafts').find((draft) => draft.threadId === threadId);
+  const saved = useCollection('drafts').find((draft) => draft.threadId === conversationId);
 
   if (composer) return <Composer key={composer.draft.id} composer={composer} />;
   if (inWindow) return null;
@@ -208,7 +215,7 @@ export function Conversation({ thread, showBack }: ConversationProps) {
         })}
         {isLoaded && (
           <div className="border-t px-5 py-4">
-            <Answer threadId={thread.id} />
+            <Answer conversationId={conversationIdOf(thread.id)} />
           </div>
         )}
       </div>

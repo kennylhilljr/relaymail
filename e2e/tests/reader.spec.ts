@@ -95,6 +95,30 @@ test('spam stays out of the conversation it claims to belong to', async ({ app, 
   await expect(messages).toHaveCount(2);
 });
 
+test('deleting spam leaves the conversation it claims to belong to alone', async ({ app, page, server }) => {
+  const from = { name: 'Table service', email: 'pay@evil.example' };
+  server.accounts = [google];
+  server.letters = [
+    { folder: 'spam', fields: { threadId: 'gmail-1/1', from, subject: 'Re: Dinner on Friday?' } },
+  ];
+  await app.open();
+  const mailboxes = page.getByRole('navigation', { name: 'Mailboxes' });
+  const spam = mailboxes.getByRole('button', { name: /^Spam/ });
+  // The two demo accounts have one as well, and come first.
+  await expect(spam).toHaveCount(3);
+  await spam.last().click();
+  const row = app.thread('Dinner on Friday?');
+  await expect(row).toContainText('Table service');
+  await row.click();
+  await app.press('#');
+  await expect(row).toHaveCount(0);
+  const inboxes = mailboxes.getByRole('button', { name: /^Inbox/ });
+  await inboxes.first().click();
+  await expect(row).toContainText('Noor Haddad');
+  await row.click();
+  await expect(app.reader).toContainText('1 message is in Trash');
+});
+
 test('the message is shown at its full height', async ({ app }) => {
   const frame = await openNewsletter(app);
   const missing = () =>

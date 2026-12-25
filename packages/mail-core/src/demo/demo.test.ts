@@ -31,11 +31,10 @@ it.each([
   ['Why the Gulf is slow again', 'newsletter'],
   ['Invoice CF-20418 from CloudForge', 'receipt'],
 ])('sorts "%s" as %s without AI', (subject, category) => {
-  const { threads, accounts, folders } = createDemoMailbox({ now, threads: 60 });
+  const { threads, accounts } = createDemoMailbox({ now, threads: 60 });
   const messages = threads.find(([first]) => first?.subject === subject)!;
   const account = accounts.find(({ id }) => id === messages[0]!.accountId)!;
-  const byId = new Map(folders.map((folder) => [folder.id, folder]));
-  expect(buildThread(messages, account.email, byId).category).toBe(category);
+  expect(buildThread(messages, account.email).category).toBe(category);
 });
 
 it('leaves no unfilled placeholders and nothing from the future', () => {

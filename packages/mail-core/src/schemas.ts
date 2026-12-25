@@ -64,6 +64,7 @@ export type Attachment = z.infer<typeof AttachmentSchema>;
 export const MessageSchema = z.object({
   id: Id,
   accountId: Id,
+  /** The thread that lists it, see `inItsThread`. Adapters fill in the provider's id of the conversation. */
   threadId: Id,
   folderId: Id,
   labelIds: z.array(Id),
@@ -143,6 +144,7 @@ export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
 export const DraftSchema = z.object({
   id: Id,
   accountId: Id,
+  /** The provider's id of the conversation that this answers. */
   threadId: Id.nullable(),
   /** The next two keep a reply in its conversation. They are copied from the message being answered. */
   inReplyTo: z.string().nullable(),

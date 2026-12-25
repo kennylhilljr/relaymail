@@ -37,8 +37,7 @@ import {
   type StoredTypes,
 } from './store/types';
 import { htmlToText } from './text';
-import { buildThread, byDate } from './threads';
-import { splitConversation, type Conversation } from './views';
+import { buildThread, byDate, conversationIdOf, inItsThread, siblingIds } from './threads';
 
 export type ChangeKind = CollectionName | 'settings' | 'sync';
 
@@ -61,6 +60,12 @@ export interface SyncState {
   needsSignIn: boolean;
 }
 
+export interface Conversation {
+  messages: Message[];
+  /** Messages of the same conversation that are in the trash or in spam. */
+  hidden: Message[];
+}
+
 /** What `ingest` accepts. An adapter always sends a whole page. */
 export type News = Pick<SyncPage, 'messages'> & Partial<SyncPage>;
 
@@ -81,9 +86,9 @@ export interface EngineOptions {
 
 export type Undo = () => Promise<void>;
 
-/** Threads with all of their messages, before or after an action. The threads are in the same order in both. */
+/** Whole conversations, with the threads their messages are in. */
 interface Snapshot {
-  threads: readonly Thread[];
+  threads: ReadonlyMap<string, Thread>;
   messages: readonly Message[];
 }
 
@@ -206,7 +211,10 @@ export class MailEngine {
   }
 
   async conversation(threadId: string): Promise<Conversation> {
-    return splitConversation(byDate(await this.store.messagesInThreads([threadId])), this.#folders);
+    const ids = threadId === conversationIdOf(threadId) ? siblingIds(threadId) : [threadId];
+    const all = byDate(await this.store.messagesInThreads(ids));
+    const isShown = (message: Message) => message.threadId === threadId;
+    return { messages: all.filter(isShown), hidden: all.filter((message) => !isShown(message)) };
   }
 
   async messages(threadId: string): Promise<Message[]> {
@@ -221,66 +229,92 @@ export class MailEngine {
     return this.#adapter(message.accountId).fetchAttachment(message.id, attachment);
   }
 
-  /**
-   * Applies an action to whole conversations and returns the function that takes it back. With `messageIds` it only
-   * changes those messages, which can also be hidden ones.
-   */
+  /** Applies an action to threads, or only to some of their messages, and returns the function that takes it back. */
   act(threadIds: readonly string[], action: ThreadAction, messageIds?: readonly string[]): Promise<Undo> {
     return this.#exclusive(async () => {
-      const oldThreads = threadIds.flatMap((id) => this.#threads.get(id) ?? []);
-      const before = await this.store.messagesInThreads(oldThreads.map((thread) => thread.id));
-      const groups = groupByThread(before);
-      const after: Message[] = [];
-      const threads = oldThreads.map((thread) => {
+      const chosen = new Set(threadIds.filter((id) => this.#threads.has(id)));
+      const some = messageIds && new Set(messageIds.map((id) => this.#currentId(id)));
+      const before = await this.#wholeConversations(chosen);
+      const edited = new Map<string, Message>();
+      for (const [threadId, own] of groupByThread(before.messages)) {
+        const thread = before.threads.get(threadId);
+        if (!thread || !chosen.has(threadId)) continue;
+        const affected = byDate(some ? own.filter(({ id }) => some.has(id)) : own);
         const account = this.#account(thread.accountId);
-        const all = byDate(groups.get(thread.id) ?? []);
-        const chosen = messageIds
-          ? all.filter(({ id }) => messageIds.includes(id))
-          : splitConversation(all, this.#folders).messages;
-        const edited = editMessages(chosen, action, account, this.#folders);
-        const byId = new Map(edited.map((message) => [message.id, message]));
-        const messages = all.map((message) => byId.get(message.id) ?? message);
-        after.push(...messages);
-        return buildThread(messages, account.email, this.#folders, editThread(thread, action));
+        for (const message of editMessages(affected, action, account, this.#folders)) {
+          edited.set(message.id, inItsThread(message, this.#folders));
+        }
+      }
+      const messages = before.messages.map((message) => edited.get(message.id) ?? message);
+      const threads = this.#buildThreads(before, messages, (id) => {
+        const thread = before.threads.get(id);
+        return thread && chosen.has(id) ? editThread(thread, action) : thread;
       });
-      await this.#commit(before, after, threads);
-      return () => this.#undo({ threads: oldThreads, messages: before }, { threads, messages: after });
+      await this.#commit(before, messages, threads);
+      return () => this.#undo(before, { threads, messages });
     });
   }
 
   /** Takes back what an action did. Mail that has arrived since stays, and so does everything done since. */
   #undo(before: Snapshot, after: Snapshot): Promise<void> {
     return this.#exclusive(async () => {
-      const byId = ({ messages }: Snapshot) =>
+      const byCurrentId = ({ messages }: Snapshot) =>
         new Map(messages.map((message) => [this.#currentId(message.id), message]));
-      const [old, edited] = [byId(before), byId(after)];
-      const current = await this.store.messagesInThreads(before.threads.map(({ id }) => id));
-      const restored = current.map((message) => {
+      const [old, edited] = [byCurrentId(before), byCurrentId(after)];
+      const current = await this.#wholeConversations(before.threads.keys());
+      const messages = current.messages.map((message) => {
         const [was, became] = [old.get(message.id), edited.get(message.id)];
-        return was && became ? revertMessage(message, was, became) : message;
+        return was && became ? inItsThread(revertMessage(message, was, became), this.#folders) : message;
       });
-      const groups = groupByThread(restored);
-      const threads = before.threads.flatMap((was, index) => {
-        const now = this.#threads.get(was.id);
-        const became = after.threads[index];
-        const messages = groups.get(was.id);
-        if (!now || !became || !messages) return [];
-        const { email } = this.#account(was.accountId);
-        return buildThread(messages, email, this.#folders, revertThread(now, was, became));
+      const threads = this.#buildThreads(current, messages, (id) => {
+        const [was, became, now] = [before.threads.get(id), after.threads.get(id), current.threads.get(id)];
+        return was && became && now ? revertThread(now, was, became) : (now ?? was);
       });
-      await this.#commit(current, restored, threads);
+      await this.#commit(current, messages, threads);
     });
   }
 
+  /** Reads everything that belongs to the same conversations as these threads. */
+  async #wholeConversations(threadIds: Iterable<string>): Promise<Snapshot> {
+    const ids = [...new Set([...threadIds].flatMap(siblingIds))];
+    const threads = ids.flatMap((id) => this.#threads.get(id) ?? []);
+    const messages = await this.store.messagesInThreads(ids);
+    return {
+      threads: new Map(threads.map((thread) => [thread.id, thread])),
+      messages: messages.filter(({ accountId }) => this.#accounts.has(accountId)),
+    };
+  }
+
+  /**
+   * Builds the threads that messages are in now. `stateOf` returns what no provider knows about a thread: how it is
+   * sorted, and whether it is snoozed. One that comes into being is sorted like the one its messages were in before.
+   */
+  #buildThreads(
+    before: Snapshot,
+    messages: readonly Message[],
+    stateOf: (threadId: string) => Thread | undefined,
+  ): ReadonlyMap<string, Thread> {
+    const oldPlaces = new Map(before.messages.map(({ id, threadId }) => [id, threadId]));
+    const threads = [...groupByThread(messages)].map(([id, own]) => {
+      const oldPlace = own.map((message) => oldPlaces.get(message.id)).find((place) => place !== undefined);
+      const origin = oldPlace === undefined ? undefined : stateOf(oldPlace);
+      const previous = stateOf(id) ?? (origin && { ...origin, snoozedUntil: null, resurfacedAt: null });
+      const accountId = own[0]?.accountId ?? '';
+      return [id, buildThread(own, this.#account(accountId).email, previous)] as const;
+    });
+    return new Map(threads);
+  }
+
   async #commit(
-    before: readonly Message[],
-    after: readonly Message[],
-    threads: readonly Thread[],
+    before: Snapshot,
+    messages: readonly Message[],
+    threads: ReadonlyMap<string, Thread>,
   ): Promise<void> {
-    const accountIds = new Set(threads.map((thread) => thread.accountId));
+    const accountIds = new Set([...threads.values()].map((thread) => thread.accountId));
     const pending = [...accountIds].flatMap((accountId) => {
       const own = (message: Message) => message.accountId === accountId;
-      return changesBetween(before.filter(own), after.filter(own), this.#folders).map((change) => ({
+      const changes = changesBetween(before.messages.filter(own), messages.filter(own), this.#folders);
+      return changes.map((change) => ({
         id: newId(),
         accountId,
         change,
@@ -289,12 +323,22 @@ export class MailEngine {
       }));
     });
     const touched = new Set(pending.flatMap(({ change }) => change.messageIds));
-    await this.store.messages.put(after.filter((message) => touched.has(message.id)));
+    // A folder can have become the trash since these were stored, and then they are in another thread now.
+    const oldPlaces = new Map(before.messages.map(({ id, threadId }) => [id, threadId]));
+    const isChanged = ({ id, threadId }: Message) => touched.has(id) || oldPlaces.get(id) !== threadId;
+    await this.store.messages.put(messages.filter(isChanged));
     await this.store.pending.put(pending);
-    await this.#saveThreads(threads, []);
-    this.#emit(['threads', 'messages'], { threadIds: threads.map((thread) => thread.id) });
+    const threadIds = await this.#replaceThreads(before, threads);
+    this.#emit(['threads', 'messages'], { threadIds });
     // Failures stay in `pending` and are tried again on the next sync, which reports them.
     for (const accountId of accountIds) void this.#flush(accountId).catch(() => undefined);
+  }
+
+  /** Stores the threads that conversations have now in place of the old ones. Returns the ids of both. */
+  async #replaceThreads(before: Snapshot, threads: ReadonlyMap<string, Thread>): Promise<string[]> {
+    const gone = [...before.threads.keys()].filter((id) => !threads.has(id));
+    await this.#saveThreads([...threads.values()], gone);
+    return [...threads.keys(), ...gone];
   }
 
   async save<Name extends EditableName>(name: Name, items: readonly StoredTypes[Name][]): Promise<void> {
@@ -478,8 +522,13 @@ export class MailEngine {
         .filter((item) => item.accountId === accountId)
         .sort((a, b) => a.createdAt - b.createdAt);
       /** The provider hasn't heard about the waiting edits, so its copy is behind ours. */
-      const catchUp = (message: Message) =>
-        waiting.reduce((copy, { change }) => replayEdit(copy, change, account, this.#folders), message);
+      const catchUp = (message: Message) => {
+        const ours = waiting.reduce(
+          (copy, { change }) => replayEdit(copy, change, account, this.#folders),
+          message,
+        );
+        return inItsThread(ours, this.#folders);
+      };
       const fresh = news.messages.map(catchUp);
 
       const edits = news.edits ?? [];
@@ -497,10 +546,10 @@ export class MailEngine {
           catchUp(edits.reduce((copy, edit) => replayEdit(copy, edit, account, this.#folders), message)),
         );
 
-      const threadIds = [...new Set([...fresh, ...edited, ...gone].map((message) => message.threadId))];
-      const known = new Map(
-        (await this.store.messagesInThreads(threadIds)).map((message) => [message.id, message]),
+      const before = await this.#wholeConversations(
+        [...fresh, ...edited, ...gone].map((one) => one.threadId),
       );
+      const known = new Map(before.messages.map((message) => [message.id, message]));
       const arrived = fresh.filter(
         (message) =>
           !known.has(message.id) &&
@@ -513,23 +562,14 @@ export class MailEngine {
       for (const message of [...fresh, ...edited]) known.set(message.id, message);
       for (const { id } of gone) known.delete(id);
 
-      const groups = groupByThread([...known.values()]);
-      const threads = [...groups].map(([id, messages]) => {
-        const previous = this.#threads.get(id);
+      const threads = this.#buildThreads(before, [...known.values()], (id) => {
+        const thread = before.threads.get(id);
         // A new reply ends the snooze, as it does in Gmail.
-        return buildThread(
-          messages,
-          account.email,
-          this.#folders,
-          previous && woken.has(id) ? { ...previous, snoozedUntil: null } : previous,
-        );
+        return thread && woken.has(id) ? { ...thread, snoozedUntil: null } : thread;
       });
       await this.store.messages.put([...fresh, ...edited]);
       await this.store.messages.remove(gone.map(({ id }) => id));
-      await this.#saveThreads(
-        threads,
-        threadIds.filter((id) => !groups.has(id)),
-      );
+      const threadIds = await this.#replaceThreads(before, threads);
       if (threadIds.length > 0) kinds.add('threads').add('messages');
       if (kinds.size > 0) this.#emit(kinds, { threadIds, arrived });
     });
@@ -675,7 +715,7 @@ export class MailEngine {
           change: { ...item.change, messageIds: item.change.messageIds.map((id) => this.#currentId(id)) },
         })),
       );
-      this.#emit(['messages'], { threadIds: [...new Set(moved.map(({ threadId }) => threadId))] });
+      this.#emit(['messages'], { threadIds: moved.flatMap(({ threadId }) => siblingIds(threadId)) });
     });
   }
 

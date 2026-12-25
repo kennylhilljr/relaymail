@@ -15,7 +15,7 @@ const index = new SearchIndex();
 beforeAll(() => {
   for (const messages of mailbox.threads) {
     const account = mailbox.accounts.find(({ id }) => id === messages[0]!.accountId)!;
-    const thread = buildThread(messages, account.email, folders);
+    const thread = buildThread(messages, account.email);
     threads.set(thread.id, thread);
     index.upsert([toSearchDoc(thread, messages)]);
   }
@@ -25,6 +25,9 @@ async function find(input: string): Promise<Thread[]> {
   const query = parseQuery(input, now);
   return findThreads(query, threads, query.text ? await index.search(query.text) : [], folders, labels);
 }
+
+const forwarded =
+  'For you.\n\n---------- Forwarded message ---------\nFrom: Kate\nDate: Monday\n\nTo Reykjavik.';
 
 describe('search', () => {
   it.each([
@@ -42,15 +45,19 @@ describe('search', () => {
       'the last message of a long conversation',
       [...Array<string>(30).fill('Plain talk. '.repeat(40)), 'To Reykjavik.'],
     ],
-    [
-      'a forwarded message',
-      ['For you.\n\n---------- Forwarded message ---------\nFrom: Kate\nDate: Monday\n\nTo Reykjavik.'],
-    ],
+    ['a conversation that began with a forward', [forwarded]],
+    ['a forward in the middle of a conversation', ['Any news?', forwarded, 'Thanks!']],
   ])('finds what is in %s', async (_what, texts) => {
     const sample = mailbox.threads[0]![0]!;
-    const messages = texts.map((text, at) => ({ ...sample, id: String(at), sentAt: at, text }));
+    const messages = texts.map((text, at) => ({
+      ...sample,
+      id: String(at),
+      sentAt: at,
+      subject: text === forwarded ? 'Fwd: Trip' : 'Re: Trip',
+      text,
+    }));
     const small = new SearchIndex();
-    small.upsert([toSearchDoc(buildThread(messages, '', folders), messages)]);
+    small.upsert([toSearchDoc(buildThread(messages, ''), messages)]);
     expect(await small.search('reykjavik')).toHaveLength(1);
   });
 
