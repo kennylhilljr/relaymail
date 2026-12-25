@@ -1,4 +1,5 @@
 use std::{
+    ffi::OsStr,
     fs::{self, OpenOptions},
     io::{self, ErrorKind, Write},
     path::{Path, PathBuf},
@@ -30,17 +31,14 @@ pub fn save_file(app: AppHandle, request: Request<'_>) -> Result<(), String> {
 
 /// Never replaces a file. A second "report.pdf" becomes "report 2.pdf", as in the Finder.
 fn save_new(folder: &Path, name: &str, data: &[u8]) -> io::Result<PathBuf> {
-    // The sender chose this name. Only its last part counts, so it can't point to another folder.
-    let name = Path::new(name)
-        .file_name()
-        .map_or(Path::new("attachment"), Path::new);
-    let mut path = folder.join(name);
+    let (stem, ending) = safe_name(name);
+    let mut path = folder.join(format!("{stem}{ending}"));
     let mut number = 1;
     let mut file = loop {
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Err(error) if error.kind() == ErrorKind::AlreadyExists => {
                 number += 1;
-                path = folder.join(numbered(name, number));
+                path = folder.join(format!("{stem} {number}{ending}"));
             }
             opened => break opened?,
         }
@@ -53,12 +51,32 @@ fn save_new(folder: &Path, name: &str, data: &[u8]) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-fn numbered(name: &Path, number: u32) -> String {
-    let stem = name.file_stem().unwrap_or_default().to_string_lossy();
-    match name.extension() {
-        Some(extension) => format!("{stem} {number}.{}", extension.to_string_lossy()),
-        None => format!("{stem} {number}"),
-    }
+/// Splits the name where a number can go in. The sender chose it, so only its last part counts, or it could point
+/// to another folder. A dot at the start would hide the file, and macOS refuses names of more than 255 bytes.
+fn safe_name(name: &str) -> (String, String) {
+    let name = Path::new(name)
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy();
+    let name = Path::new(name.trim_start_matches('.'));
+    let part = |text: Option<&OsStr>, longest: usize| {
+        let text = text.unwrap_or_default().to_string_lossy();
+        text[..text.floor_char_boundary(longest)].to_owned()
+    };
+    let stem = part(name.file_stem(), 200);
+    let extension = part(name.extension(), 40);
+    (
+        if stem.is_empty() {
+            "attachment".into()
+        } else {
+            stem
+        },
+        if extension.is_empty() {
+            extension
+        } else {
+            format!(".{extension}")
+        },
+    )
 }
 
 /// Makes macOS check the file before it opens it, the same as a download from a browser.
@@ -100,6 +118,23 @@ mod tests {
             let path = save_new(&folder, name, b"x").unwrap();
             assert_eq!(path.parent(), Some(folder.as_path()), "{name}");
         }
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn saves_what_macos_would_hide_or_refuse_under_another_name() {
+        let folder = new_folder("names");
+        let save = |name: &str| {
+            let path = save_new(&folder, name, b"x").unwrap();
+            path.file_name().unwrap().to_str().unwrap().to_owned()
+        };
+        assert_eq!(save(".zshrc"), "zshrc");
+        assert_eq!(save("..."), "attachment");
+        let long = format!("{}.pdf", "ü".repeat(200));
+        assert_eq!(save(&long), format!("{}.pdf", "ü".repeat(100)));
+        assert_eq!(save(&long), format!("{} 2.pdf", "ü".repeat(100)));
+        save(&"x.".repeat(300));
+        save(&format!("x.{}", "y".repeat(300)));
         fs::remove_dir_all(folder).unwrap();
     }
 

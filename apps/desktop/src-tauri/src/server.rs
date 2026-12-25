@@ -44,9 +44,9 @@ pub async fn server_request(
     let url = field("path")
         .and_then(address)
         .ok_or("This is no address of the RelayMail server.")?;
-    let method = field("method")
-        .and_then(|name| Method::from_bytes(name.as_bytes()).ok())
-        .unwrap_or_default();
+    let method: Method = field("method")
+        .and_then(|name| name.parse().ok())
+        .ok_or("This request has no method.")?;
     let mut outgoing = server
         .0
         .request(method, url)

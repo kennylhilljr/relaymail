@@ -20,10 +20,12 @@ const ERROR_TYPES = {
   'sign-in-needed': SignInNeededError,
   'sync-expired': SyncExpiredError,
   'change-rejected': ChangeRejectedError,
+  // The server wants its access password first. It will take the same request once it has that.
+  locked: UnreachableError,
 };
 const isKnownCode = (code: string): code is keyof typeof ERROR_TYPES => code in ERROR_TYPES;
 
-const ProblemSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+export const ProblemSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 export type Problem = z.infer<typeof ProblemSchema>;
 
 export function describeError(error: unknown): Problem {

@@ -65,8 +65,11 @@ export interface HostAccount {
 }
 
 export interface MailHostStatus {
-  /** `offline`: it can't be reached. `no-storage`: it has no master key, so it can't keep a sign-in. */
-  problem: 'offline' | 'no-storage' | null;
+  /**
+   * `offline`: it can't be reached. `locked`: it wants its access password, which only a browser can ask for.
+   * `no-storage`: it has no master key, so it can't keep a sign-in.
+   */
+  problem: 'offline' | 'locked' | 'no-storage' | null;
   /** The providers it has a client ID for. */
   signIns: readonly SignInProvider[];
 }

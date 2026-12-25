@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import type { Problem } from '@relaymail/mail-core';
 import type { Context, MiddlewareHandler } from 'hono';
 import { basicAuth } from 'hono/basic-auth';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -6,12 +7,18 @@ import type { ApiConfig } from './config';
 
 const digest = (text: string) => createHash('sha256').update(text).digest();
 
+const LOCKED: Problem = {
+  error: { code: 'locked', message: 'The RelayMail server asks for its access password.' },
+};
+
 /** Asks for the access password with the browser's own prompt. The user name doesn't matter. */
 export function askPassword(password: string): MiddlewareHandler {
   const expected = digest(password);
   return basicAuth({
     realm: 'RelayMail',
     verifyUser: (_user, given) => timingSafeEqual(digest(given), expected),
+    // The Mac app has no prompt, so it reads here why it gets nothing.
+    invalidUserMessage: ({ req }) => (req.path.startsWith('/api/') ? LOCKED : LOCKED.error.message),
   });
 }
 

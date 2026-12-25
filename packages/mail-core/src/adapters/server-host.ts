@@ -1,6 +1,6 @@
 import type { HostAccount, ImapSettings, MailHost, MailHostStatus } from '@relaymail/platform';
 import { z } from 'zod';
-import { readAnswer } from './remote';
+import { ProblemSchema, readAnswer } from './remote';
 import { UnreachableError } from './types';
 
 const ServerSchema = z.object({
@@ -61,7 +61,8 @@ export function createServerHost({ request, open }: ServerConnection): MailHost 
   return {
     async status() {
       const answer = await send('status', 'GET').catch(() => null);
-      return StatusSchema.safeParse(answer).data ?? { problem: 'offline', signIns: [] };
+      const isLocked = ProblemSchema.safeParse(answer).data?.error.code === 'locked';
+      return StatusSchema.safeParse(answer).data ?? { problem: isLocked ? 'locked' : 'offline', signIns: [] };
     },
     async accounts() {
       const AccountsSchema = z.object({ accounts: z.array(HostAccountSchema) });

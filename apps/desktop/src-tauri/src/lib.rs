@@ -20,6 +20,7 @@ pub(crate) enum HostCommand {
 }
 
 pub(crate) fn show_main_window(app: &AppHandle) {
+    window::keep();
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.unminimize();
         let _ = window.show();
@@ -68,12 +69,14 @@ pub fn run() {
             window::open(app.handle())?;
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(|window, event| match event {
             // Closing the window keeps the app in the menu bar, so scheduled mail still goes out.
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
-                let _ = window.hide();
+                window::hide(window);
             }
+            WindowEvent::Resized(_) => window::finish_hiding(window),
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("failed to start RelayMail")
@@ -88,14 +91,17 @@ pub fn run() {
 mod tests {
     use serde_json::Value;
 
-    /// The page can only talk to Rust. If it could reach the network itself, Local-Only Mode could be bypassed.
+    /// Scripts on the page can only ask Rust, or they could get around Local-Only Mode. Pictures are the exception:
+    /// mail shows those from the web once the user allows it.
     #[test]
-    fn the_page_has_no_network_access() {
+    fn the_page_loads_nothing_from_the_network_but_pictures() {
         let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let csp = &config["app"]["security"]["csp"];
         assert_eq!(csp["default-src"], "'self'");
         assert_eq!(csp["script-src"], "'self'");
         assert_eq!(csp["connect-src"], "ipc: http://ipc.localhost");
+        assert_eq!(csp["img-src"], "'self' data: blob: https:");
+        assert_eq!(csp["worker-src"], "'self'");
         assert_eq!(csp["object-src"], "'none'");
         assert_eq!(csp["form-action"], "'none'");
     }

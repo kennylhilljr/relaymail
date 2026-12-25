@@ -15,6 +15,8 @@ const SIGN_INS: readonly { provider: SignInProvider; label: string; company: str
 const HOST_PROBLEMS: Record<NonNullable<MailHostStatus['problem']>, string> = {
   offline:
     'The RelayMail server can’t be reached. It signs in to your accounts and keeps the passwords, so it has to run before you can add one.',
+  locked:
+    'The RelayMail server asks for its access password, which the Mac app can’t enter yet. Open RelayMail in your browser, or start the server without RELAYMAIL_ACCESS_PASSWORD.',
   'no-storage':
     'The RelayMail server has no master key, so it has no safe place for passwords. Set RELAYMAIL_MASTER_KEY as described in docs/accounts.md, then start it again.',
 };

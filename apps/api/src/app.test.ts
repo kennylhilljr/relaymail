@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRemoteAdapter, createServerHost } from '@relaymail/mail-core';
+import { createRemoteAdapter, createServerHost, UnreachableError } from '@relaymail/mail-core';
 import { expect, it } from 'vitest';
 import { createApp } from './app';
 import { loadConfig } from './config';
@@ -42,6 +42,20 @@ it('asks for the access password everywhere except for the health check', async 
   expect(await status('/')).toBe(401);
   expect(await status('/api/status', 'wrong')).toBe(401);
   expect(await status('/api/status', PASSWORD)).toBe(200);
+});
+
+it('tells the Mac app about the access password, since it has no prompt to enter one', async () => {
+  const app = createServer({ RELAYMAIL_ACCESS_PASSWORD: PASSWORD });
+  const host = createServerHost({
+    request: async (path, init) => app.request(`${SERVER}${path}`, init),
+    open: () => Promise.resolve(),
+  });
+  expect(await host.status()).toEqual({ problem: 'locked', signIns: [] });
+  // Nothing is wrong with the account itself, so its changes wait until the server lets the app in.
+  const adapter = createRemoteAdapter((operation, input) => host.call('imap-1', operation, input));
+  const sync = adapter.sync(null);
+  await expect(sync).rejects.toBeInstanceOf(UnreachableError);
+  await expect(sync).rejects.toThrow('access password');
 });
 
 it('shows the built web app, and keeps other pages from putting it in a frame', async () => {
