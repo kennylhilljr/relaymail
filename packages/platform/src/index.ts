@@ -112,6 +112,7 @@ export type HostCommand = 'compose' | 'settings';
 export interface Platform {
   readonly kind: 'web' | 'macos';
   readonly mail: MailHost;
+  readonly ai: AiHost;
   openStorage(): Promise<StorageBackend>;
   notify(request: NotificationRequest): Promise<void>;
   setUnreadCount(count: number): Promise<void>;

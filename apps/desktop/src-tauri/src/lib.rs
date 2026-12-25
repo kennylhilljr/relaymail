@@ -1,5 +1,9 @@
+mod ai;
 mod files;
+mod http;
+mod keychain;
 mod menu;
+mod policy;
 mod quick_compose;
 mod server;
 mod tray;
@@ -60,10 +64,20 @@ pub fn run() {
             set_unread_count,
             files::save_file,
             server::server_request,
-            quick_compose::set_quick_compose_shortcut
+            quick_compose::set_quick_compose_shortcut,
+            ai::ai_policy,
+            ai::set_ai_policy,
+            ai::ai_keys,
+            ai::save_ai_key,
+            ai::remove_ai_key,
+            ai::send_ai_request,
+            http::stop_ai_request
         ])
         .setup(|app| {
             app.manage(server::Server::new()?);
+            app.manage(http::Http::new()?);
+            let config = app.path().app_config_dir()?;
+            app.manage(ai::SavedPolicy::open(config.join("ai-policy.json")));
             menu::install(app.handle())?;
             tray::install(app.handle())?;
             window::open(app.handle())?;

@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import Database from '@tauri-apps/plugin-sql';
+import { createTauriAiHost } from './tauri-ai-host';
 
 async function openDatabase(): Promise<SqlDriver> {
   const db = await Database.load('sqlite:relaymail.db');
@@ -33,6 +34,7 @@ export function createTauriPlatform(): Platform {
   return {
     kind: 'macos',
     mail,
+    ai: createTauriAiHost(),
     openStorage: async () => ({ kind: 'sqlite', driver: await openDatabase() }),
     async notify(request) {
       const granted = (await isPermissionGranted()) || (await requestPermission()) === 'granted';

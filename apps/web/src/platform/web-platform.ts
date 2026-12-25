@@ -1,3 +1,4 @@
+import { createServerAiHost } from '@relaymail/ai-core';
 import { createServerHost } from '@relaymail/mail-core';
 import type { Platform } from '@relaymail/platform';
 
@@ -10,6 +11,15 @@ export function createWebPlatform(): Platform {
       open(path) {
         location.assign(path);
         return Promise.resolve();
+      },
+    }),
+    ai: createServerAiHost({
+      request: (path, init) => fetch(path, init),
+      fetch: (url, init) => fetch(url, init),
+      // A browser that forbids storage throws as soon as somebody looks at it.
+      storage: {
+        getItem: (name) => localStorage.getItem(name),
+        setItem: (name, value) => localStorage.setItem(name, value),
       },
     }),
     openStorage: () => Promise.resolve({ kind: 'indexeddb', name: 'relaymail' }),

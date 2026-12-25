@@ -4,5 +4,7 @@
   <dict>
     <key>NSDownloadsFolderUsageDescription</key>
     <string>RelayMail puts the attachments you save in your Downloads folder.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>RelayMail talks to the Ollama server on your network whose address you entered in Settings.</string>
   </dict>
 </plist>
