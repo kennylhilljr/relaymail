@@ -18,6 +18,8 @@ An email client for the browser and macOS. The same React UI runs in both. AI fe
 
 Packages export their TypeScript source, so nothing has to be built before another package can use it.
 
+`apps/web/worker` is the service worker that lets the web app open without its server. Only production builds have it. The browser tests block it, because Playwright can't answer the requests it makes, and only `offline.spec.ts` turns it on.
+
 ## Commands
 
 | Command                     | What it does                                             |

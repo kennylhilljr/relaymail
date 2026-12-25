@@ -107,8 +107,10 @@ Register `https://mail.example.com/api/oauth/gmail/callback` and `https://mail.e
 
 ## Good to know
 
-- RelayMail doesn't load your whole mailbox. From Gmail it takes the newest 2,000 messages and from Microsoft one year. Through IMAP it takes the newest 2,000 of the inbox, 1,000 each of Sent and Archive, 500 of every other folder, and 200 each of Trash and Spam. Search finds only what was loaded.
+- RelayMail doesn't load your whole mailbox. From Gmail it takes the newest 2,000 messages and from Microsoft one year. Through IMAP it takes the newest 2,000 of the inbox, 1,000 each of Sent and Archive, 500 of every other folder, and 200 each of Trash and Spam. Search finds only what was loaded, and of attached files only their names.
 - It asks for new mail once a minute while it is open. Google and Microsoft can also report new mail on their own, but only to a server with a public address, so RelayMail doesn't use that.
+- RelayMail opens without a connection. In the browser it even opens without its server, from the second time on. You can read, search and answer everything that was loaded, and your changes reach the mail server when there is a connection again. Only the files and pictures that came with a message are missing until then, because they are fetched when you open them.
 - Scheduled messages and snoozed conversations are RelayMail's own. They wait in the browser or in the Mac app, and nothing happens while that is closed.
+- The same goes for a message you have just sent, as long as you can still undo it. If you close RelayMail before that time is up, the message leaves the next time you open it. The browser asks before it closes the page. The Mac app keeps running when you close its window, but it doesn't ask when you quit it.
 - Other people who are logged in to the same computer can reach port 7993. Set `RELAYMAIL_ACCESS_PASSWORD` if there are any. The Mac app can't enter it yet, so it doesn't work together with one. The password doesn't help against somebody who starts another program on that port before you start RelayMail. That program would get whatever you type in, so share the computer only with people you trust.
-- The mail itself is stored without encryption, in the browser's storage or in the Mac app's database. FileVault protects both while the Mac is off.
+- The mail itself is stored without encryption, in the browser's storage or in the Mac app's database. FileVault protects both while the Mac is off. The access password only guards the server, so whoever uses your browser can read what is stored there.

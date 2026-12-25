@@ -11,7 +11,8 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: 'list',
-  use: { baseURL: URL, trace: 'retain-on-failure' },
+  // Playwright can't answer requests that a service worker makes, so only offline.spec.ts has it.
+  use: { baseURL: URL, trace: 'retain-on-failure', serviceWorkers: 'block' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport } },
     // The Mac app shows mail in WebKit, so the reader has to work there too.

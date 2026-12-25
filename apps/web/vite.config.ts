@@ -1,5 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { createHash } from 'node:crypto';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 
@@ -33,6 +36,31 @@ const csp: Plugin = {
   ],
 };
 
+/** Builds `worker/service-worker.ts` as `sw.js` and tells it which files the build has made. */
+const offlineCopy: Plugin = {
+  name: 'relaymail-offline-copy',
+  apply: 'build',
+  buildStart() {
+    const id = fileURLToPath(new URL('worker/service-worker.ts', import.meta.url));
+    this.emitFile({ type: 'chunk', id, fileName: 'sw.js' });
+  },
+  async writeBundle({ dir = '' }) {
+    const worker = join(dir, 'sw.js');
+    const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+    const paths = entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .filter((path) => path !== worker)
+      .sort();
+    const hash = createHash('sha256');
+    for (const path of paths) hash.update(await readFile(path));
+    const files = paths.map((path) => `/${relative(dir, path)}`.replace('/index.html', '/'));
+    const version = hash.digest('hex').slice(0, 16);
+    const head = `const FILES = ${JSON.stringify(files)}, VERSION = ${JSON.stringify(version)};\n`;
+    await writeFile(worker, head + (await readFile(worker, 'utf8')));
+  },
+};
+
 /** The API server reads its port from the same file. */
 const { RELAYMAIL_API_PORT } = loadEnv(
   'development',
@@ -41,7 +69,7 @@ const { RELAYMAIL_API_PORT } = loadEnv(
 );
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), csp],
+  plugins: [react(), tailwindcss(), csp, offlineCopy],
   build: {
     // The first versions with light-dark(), which the theme is built on.
     target: ['chrome123', 'edge123', 'firefox120', 'safari17.5'],
