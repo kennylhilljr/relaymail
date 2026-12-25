@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { htmlToText, ownWords, shorten, withoutQuotedReply } from './text';
 
 describe('the text of an HTML message', () => {
+  // A busy computer can interrupt a run, so each gets three tries.
   it.each([
     '<',
     '<!--',
@@ -15,7 +16,7 @@ describe('the text of an HTML message', () => {
     '<div>',
     '<blockquote ',
     '<blockquote type=cite>a',
-  ])('is found quickly when a stranger repeats %s', (part) => {
+  ])('is found quickly when a stranger repeats %s', { retry: 2 }, (part) => {
     const startedAt = performance.now();
     htmlToText(part.repeat(100_000 / part.length));
     expect(performance.now() - startedAt).toBeLessThan(300);

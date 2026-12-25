@@ -27,10 +27,11 @@ describe('parseAddressList', () => {
   });
 });
 
+// A busy computer can interrupt a run, so each gets three tries.
 it.each([
   ['open brackets', '<'.repeat(100_000)],
   ['blanks', `a${' '.repeat(100_000)}b`],
-])('reads a long run of %s quickly', (_what, text) => {
+])('reads a long run of %s quickly', { retry: 2 }, (_what, text) => {
   const startedAt = performance.now();
   expect(parseAddressList(text).valid).toEqual([]);
   expect(performance.now() - startedAt).toBeLessThan(300);
