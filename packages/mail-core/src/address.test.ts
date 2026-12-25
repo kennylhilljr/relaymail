@@ -41,12 +41,14 @@ it.each([
   ['with an invisible character', 'boss\u{200b}@\u{2060}company.example'],
   ['with a wide sign', 'boss＠company.example'],
   ['with quotes', '"boss"@company.example'],
+  ['with a blank before the sign', 'boss @company.example'],
+  ['with a blank after the sign', 'boss@ company.example'],
 ])('shows the real address of somebody whose name claims another one %s', (_how, name) => {
   expect(displayName({ name, email: 'thief@evil.example' })).toBe('thief@evil.example');
 });
 
-it('leaves other names as they are', () => {
-  expect(displayName({ name: 'Ana (@ana)', email: 'ana@example.com' })).toBe('Ana (@ana)');
+it.each(['Ana (@ana)', 'Ana @ Acme', 'Ana @acme'])('leaves the name "%s" as it is', (name) => {
+  expect(displayName({ name, email: 'ana@example.com' })).toBe(name);
 });
 
 it.each(['', '\u{200b} \u{3164}'])('falls back to the mailbox name', (name) => {

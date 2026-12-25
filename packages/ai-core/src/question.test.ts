@@ -13,6 +13,9 @@ it.each([
   ['Invoices from last month', ['invoices'], at(11, 1), at(12, 1)],
   ['What has Tom sent since Friday?', ['tom'], at(12, 18), at(12, 26)],
   ['Did Tom write last Monday?', ['tom'], at(12, 21), at(12, 22)],
+  ['What has Tom sent since last Monday?', ['tom'], at(12, 21), at(12, 26)],
+  ['What has Tom sent since yesterday?', ['tom'], at(12, 24), at(12, 26)],
+  ['Invoices since the last month', ['invoices'], at(11, 1), at(12, 26)],
   ["What didn’t Tom send me today, and why can't he now?", ['tom'], at(12, 25), at(12, 26)],
 ])('reads "%s"', (text, words, from, to) => {
   expect(readQuestion(text, now)).toEqual({ text, words, span: { from, to } });

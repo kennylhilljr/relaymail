@@ -1,6 +1,8 @@
 import {
   newTexts,
   SearchIndex,
+  shorten,
+  shortenQuotes,
   type MailText,
   type Message,
   type SearchBackend,
@@ -71,7 +73,7 @@ async function byMeaning(
 ): Promise<MailText[]> {
   // These prefixes are part of nomic-embed-text. Other models read them as two more words.
   const texts = mail.map(({ message: { subject }, text }) =>
-    cutText(`search_document: ${cleanText(subject)}\n${text}`, EMBEDDED_TOKENS),
+    cutText(`search_document: ${cleanText(subject)}\n${shortenQuotes(text)}`, EMBEDDED_TOKENS),
   );
   const [wanted = [], ...vectors] = await embed([`search_query: ${words.join(' ')}`, ...texts]);
   return mail
@@ -114,7 +116,7 @@ export async function findSources({ words, span }: Question, library: Library): 
   const conversations = [...new Set(messages.map(({ threadId }) => threadId))].map((id) =>
     newTexts(messages.filter(({ threadId }) => threadId === id)).map(({ message, text }) => ({
       message,
-      text: cleanText(text.slice(0, LONGEST)),
+      text: cleanText(shorten(text, LONGEST)),
     })),
   );
   const mail = conversations.flat();

@@ -28,6 +28,8 @@ const PURIFY: Config = {
 };
 
 const QUOTES = '.gmail_quote, .relaymail_quote, .moz-cite-prefix + blockquote, blockquote[type="cite"]';
+/** Other blockquotes may only be indented, and then the sender wrote what is in them. */
+const CITED = 'blockquote.gmail_quote, blockquote[type="cite"]';
 const DESIGNED = 'style, table, center, font, [style], [bgcolor], [background], [color]';
 const REMOTE_CSS = /url\(\s*(?:['"]\s*)?(?:https?:)?\/\//i;
 
@@ -78,7 +80,7 @@ function hasAnswers(body: HTMLElement, quote: Element): boolean {
   // Gmail puts the answers into the same box as the quotes.
   below.setStartAfter(quote.matches('blockquote') ? quote : (quote.querySelector('blockquote') ?? quote));
   const rest = below.cloneContents();
-  for (const quoted of rest.querySelectorAll('blockquote')) quoted.remove();
+  for (const quoted of rest.querySelectorAll(CITED)) quoted.remove();
   const text = (rest.textContent ?? '').trim();
   // These begin a signature and what a mailing list adds.
   return text !== '' && !/^(?:--|_{5,})/.test(text);

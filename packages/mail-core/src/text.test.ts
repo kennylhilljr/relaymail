@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { htmlToText, ownWords, withoutQuotedReply } from './text';
+import { htmlToText, ownWords, shorten, withoutQuotedReply } from './text';
 
 describe('the text of an HTML message', () => {
   it.each([
@@ -67,6 +67,19 @@ describe('the history under a reply', () => {
   it.each(['\n\n', '\n'])('does not begin with a sentence that starts like its first line', (gap) => {
     const text = 'Hi,\n\nOn Friday I am away.';
     expect(withoutQuotedReply(`${text}${gap}${quote}`)).toBe(text);
+  });
+
+  it.each([
+    ['many lines', `${'> Old words.\n'.repeat(1000)}> Friday?`],
+    ['one long line', `> ${'Old words. '.repeat(1000)}Friday?`],
+  ])('gives way to the answer below it when it has %s', (_what, long) => {
+    const text = shorten(`Hi,\n\n${long}\n\nYes.`, 5000);
+    expect(text).toMatch(/^Hi,\n\n> \[…\]\s[^]{500,600}Friday\?\n\nYes\.$/);
+  });
+
+  it('is cut from its end when there is nothing below it', () => {
+    const text = `Yes.\n\n> Friday?\n${'> Old words.\n'.repeat(1000)}`;
+    expect(shorten(text, 5000)).toBe(text.slice(0, 5000));
   });
 
   it('is not what the sender wrote', () => {

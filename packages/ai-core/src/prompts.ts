@@ -10,6 +10,7 @@ import {
 import {
   cleanOwnText,
   cleanText,
+  cutText,
   estimateTokens,
   fitConversation,
   fitMessages,
@@ -67,18 +68,20 @@ const moment = new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 
 /** Nobody outside can know the name of a tag, so no text can end its block and go on as instructions. */
 const newTag = (kind: string) => `${kind}-${newId().slice(0, 8)}`;
 
-/** Senders choose names, subjects and file names, so none of them may end the attribute it stands in. */
-function attribute(text: string, longest: number): string {
-  const chars = [...cleanText(text).replace(/[\s"<>]+/g, ' ')];
-  return chars.length > longest ? `${chars.slice(0, longest).join('')}…` : chars.join('');
-}
+/**
+ * Senders choose names, subjects and file names, so none of them may end the attribute it stands in. The limits count
+ * tokens, because a few hundred emojis would fill a small context window.
+ */
+const attribute = (text: string, maxTokens: number) =>
+  cutText(cleanText(text).replace(/[\s"<>]+/g, ' '), maxTokens);
 
+const NAME_TOKENS = 40;
 const MOST_NAMES = 6;
 
 function list(names: readonly string[]): string {
   const shown = names
     .slice(0, MOST_NAMES)
-    .map((name) => attribute(name, 60))
+    .map((name) => attribute(name, NAME_TOKENS))
     .join(', ');
   return names.length > MOST_NAMES ? `${shown} and ${names.length - MOST_NAMES} more` : shown;
 }
@@ -95,12 +98,11 @@ function mailBlock(tag: string, me: Me, number: number, { message, text }: MailT
   const files = attachments.filter(({ contentId }) => contentId === null).map(({ name }) => name);
   const about = [
     `number="${number}"`,
-    `from="${attribute(isMe(me, from) ? me.name : displayName(from), 60)}"`,
-    // No real address is longer.
-    `address="${attribute(from.email, 254)}"`,
+    `from="${attribute(isMe(me, from) ? me.name : displayName(from), NAME_TOKENS)}"`,
+    `address="${attribute(from.email, 80)}"`,
     `to="${list(names)}"`,
     `date="${moment.format(sentAt)}"`,
-    `subject="${attribute(subject, 150)}"`,
+    `subject="${attribute(subject, 80)}"`,
     ...(files.length > 0 ? [`files="${list(files)}"`] : []),
   ];
   return `<${tag} ${about.join(' ')}>\n${text}\n</${tag}>`;
@@ -172,7 +174,8 @@ const TEXT_ONLY =
 
 /**
  * The mail that an answer may draw on: the message it answers, and of those before it only what everybody who gets
- * the answer has seen. A draft could otherwise tell customers what was said about them.
+ * the answer has seen. That goes for the history below the answered message too. A draft could otherwise tell
+ * customers what was said about them.
  */
 export function mailForAnswer(
   messages: readonly Message[],
@@ -181,9 +184,12 @@ export function mailForAnswer(
 ): Message[] {
   const sorted = byDate(messages);
   const earlier = sorted.slice(0, sorted.findIndex(({ id }) => id === answeredId) + 1);
-  return earlier.filter(({ id, from, to, cc, bcc }) => {
+  return earlier.flatMap((message) => {
+    const { id, from, to, cc, bcc } = message;
     const seenBy = new Set([from, ...to, ...cc, ...bcc].map(({ email }) => email.toLowerCase()));
-    return id === answeredId || recipients.every(({ email }) => seenBy.has(email.toLowerCase()));
+    const isKnown = recipients.length > 0 && recipients.every(({ email }) => seenBy.has(email.toLowerCase()));
+    if (isKnown) return [message];
+    return id === answeredId ? [{ ...message, text: newText(message) }] : [];
   });
 }
 

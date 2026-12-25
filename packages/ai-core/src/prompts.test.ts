@@ -1,4 +1,4 @@
-import { createDemoMailbox, type Address, type Message } from '@relaymail/mail-core';
+import { createDemoMailbox, newTexts, type Address, type Message } from '@relaymail/mail-core';
 import { expect, it } from 'vitest';
 import { estimateTokens } from './budget';
 import { draftPrompt, mailForAnswer, questionPrompt, rewritePrompt, summaryPrompt } from './prompts';
@@ -61,7 +61,7 @@ it('says who wrote to whom, also when there are many', () => {
     }),
     message({ id: 'mine', sentAt: now, from: alex, to: [kate] }),
   ]);
-  expect(prompt).toContain(`from="${'K'.repeat(60)}…" address="kate@example.com"`);
+  expect(prompt).toMatch(/from="K{60,150} \[…\]" address="kate@example\.com"/);
   expect(prompt).toContain('to="Alex, Guest0, Guest1, Guest2, Guest3, Guest4 and 25 more"');
   expect(prompt).toContain('files="Lease.pdf"');
   expect(prompt).toContain('from="Alex" address="alex@example.com" to="Kate"');
@@ -82,6 +82,31 @@ it('fits the context window with everything around the mail', () => {
   expect(trimmed.dropped).toBe(300 - used.length);
 });
 
+it.each([
+  ['Chinese', '会'],
+  ['emojis', '🎉🎂'],
+])('does not let strangers fill the context window with names in %s', (_what, letters) => {
+  const long = letters.repeat(1000);
+  const stranger = { name: long, email: `${long}@example.com` };
+  const file = { id: '1', name: long, mimeType: '', size: 1, contentId: null };
+  const mail = Array.from({ length: 12 }, (_, at) =>
+    message({
+      id: String(at),
+      from: stranger,
+      to: Array<Address>(10).fill(stranger),
+      subject: long,
+      text: 'Budget',
+      attachments: Array<typeof file>(10).fill(file),
+    }),
+  );
+  const question = readQuestion('What about the budget?', now);
+  const sizeOf = ({ instructions, prompt }: { instructions: string; prompt: string }) =>
+    estimateTokens(instructions + prompt);
+  expect(sizeOf(questionPrompt(context, newTexts(mail), question))).toBeLessThan(8192 - 1400);
+  const small = { ...context, limits: { numCtx: 2048, maxEmailTokens: 6000 } };
+  expect(sizeOf(summaryPrompt(small, mail.slice(0, 1)))).toBeLessThan(2048 - 300);
+});
+
 it('keeps from an answer what those who get it have not seen', () => {
   const messages = [
     message({ id: 'offer', sentAt: 1, from: dana, to: [alex, kate] }),
@@ -93,6 +118,16 @@ it('keeps from an answer what those who get it have not seen', () => {
   expect(ids([dana])).toEqual(['offer', 'question']);
   expect(ids([dana, kate])).toEqual(['offer', 'question']);
   expect(ids([person('Somebody')])).toEqual(['question']);
+  // Nobody is entered yet, so it could be anybody.
+  expect(ids([])).toEqual(['question']);
+});
+
+it('keeps the history below a message only for those who got that message', () => {
+  const text = 'Agreed.\n\nOn Monday, Kate wrote:\n> Dana would pay twice as much.';
+  const answered = message({ id: 'answered', from: kate, to: [alex], text });
+  const textFor = (recipient: Address) => mailForAnswer([answered], 'answered', [recipient])[0]!.text;
+  expect(textFor(kate)).toBe(text);
+  expect(textFor(dana)).toBe('Agreed.');
 });
 
 it('takes hidden characters out of what the user pasted, and keeps the rest of it', () => {

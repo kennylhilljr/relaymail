@@ -49,6 +49,7 @@ describe('search', () => {
     ],
     ['a conversation that began with a forward', [forwarded]],
     ['a forward in the middle of a conversation', ['Any news?', forwarded, 'Thanks!']],
+    ['an answer below a very long quote', [`${'> Where shall we go?\n'.repeat(2000)}\nTo Reykjavik.`]],
   ])('finds what is in %s', async (_what, texts) => {
     const sample = mailbox.threads[0]![0]!;
     const messages = texts.map((text, at) => ({

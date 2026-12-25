@@ -1,4 +1,4 @@
-import { newTexts, type MailText, type Message } from '@relaymail/mail-core';
+import { newTexts, shortenQuotes, type MailText, type Message } from '@relaymail/mail-core';
 import type { AiSettings, ModelLimits, ModelRef } from './schemas';
 
 /** Fits the memory of a 16 GB Mac with a mid-sized model, and most conversations. */
@@ -89,7 +89,10 @@ export function cutText(text: string, maxTokens: number): string {
 }
 
 /** The part of a long text that is about the words. It starts at the paragraph, or at the sentence in a long one. */
-export function excerpt(text: string, words: readonly string[], maxTokens: number): string {
+export function excerpt(all: string, words: readonly string[], maxTokens: number): string {
+  if (estimateTokens(all) <= maxTokens) return all;
+  // An answer counts more than the quote above it, which may be all that has the words.
+  const text = shortenQuotes(all);
   if (estimateTokens(text) <= maxTokens) return text;
   let start = 0;
   let most = 0;
@@ -121,7 +124,7 @@ export interface Fitted {
 const SHORTEST = 200;
 
 /**
- * Makes a conversation fit. The newest message is always in it, and older ones for as long as there is room.
+ * Makes a conversation fit. Long quotes go first and then the oldest messages. The newest one is always in it.
  * `frameOf` counts the tokens that a prompt writes around a message.
  */
 export function fitConversation(
@@ -129,22 +132,24 @@ export function fitConversation(
   room: number,
   frameOf: (message: Message) => number,
 ): Fitted {
+  const all = newTexts(messages).map(({ message, text }) => ({ message, text: cleanText(text) }));
+  const size = all.reduce((sum, { message, text }) => sum + frameOf(message) + estimateTokens(text), 0);
+  if (size <= room) return { mail: all, trimmed: { dropped: 0, cut: false } };
+
   const mail: MailText[] = [];
   let left = room;
-  for (const [index, item] of [...newTexts(messages).entries()].reverse()) {
-    const { message } = item;
-    const text = cleanText(item.text);
+  let cut = false;
+  for (const { message, text } of [...all].reverse()) {
+    const short = shortenQuotes(text);
+    const needed = estimateTokens(short);
     const space = left - frameOf(message);
-    left = space - estimateTokens(text);
-    if (left >= 0) {
-      mail.unshift({ message, text });
-      continue;
-    }
-    const cut = mail.length === 0 || space >= SHORTEST;
-    if (cut) mail.unshift({ message, text: cutText(text, Math.max(0, space)) });
-    return { mail, trimmed: { dropped: cut ? index : index + 1, cut } };
+    if (space < Math.min(needed, SHORTEST) && mail.length > 0) break;
+    const kept = cutText(short, Math.max(0, space));
+    mail.unshift({ message, text: kept });
+    cut ||= kept !== text;
+    left = space - needed;
   }
-  return { mail, trimmed: { dropped: 0, cut: false } };
+  return { mail, trimmed: { dropped: all.length - mail.length, cut } };
 }
 
 /** The most tokens that each may have, so that all fit. The short ones leave what they don't need to the others. */
@@ -165,11 +170,20 @@ export function fitMessages(
   frameOf: (message: Message) => number,
   words: readonly string[] = [],
 ): Fitted {
-  const chosen = found
-    .slice(0, Math.max(1, Math.floor(room / SHORTEST)))
-    .map(({ message, text }) => ({ message, text: cleanText(text) }));
-  const frames = chosen.reduce((sum, { message }) => sum + frameOf(message), 0);
-  const sizes = chosen.map(({ text }) => estimateTokens(text));
+  const chosen: MailText[] = [];
+  const sizes: number[] = [];
+  let frames = 0;
+  let left = room;
+  for (const { message, text: all } of found) {
+    const text = cleanText(all);
+    const size = estimateTokens(text);
+    const frame = frameOf(message);
+    left -= frame + Math.min(size, SHORTEST);
+    if (left < 0 && chosen.length > 0) break;
+    chosen.push({ message, text });
+    sizes.push(size);
+    frames += frame;
+  }
   const share = fairShare(sizes, Math.max(0, room - frames));
   return {
     mail: chosen.map(({ message, text }) => ({ message, text: excerpt(text, words, share) })),

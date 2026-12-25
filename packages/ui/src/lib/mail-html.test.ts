@@ -97,6 +97,10 @@ it.each([
     '<p>See below.</p><div class="gmail_quote">Ana wrote:<blockquote class="gmail_quote">Friday?</blockquote><p>Yes.</p></div>',
   ],
   ['Apple Mail', '<p>See below.</p><blockquote type="cite">Friday?</blockquote><p>Yes.</p>'],
+  [
+    'a program that indents them',
+    '<p>See below.</p><blockquote type="cite">Friday?</blockquote><blockquote style="margin-left: 40px">Yes.</blockquote>',
+  ],
 ])('does not hide answers that %s puts between the quotes', (_program, html) => {
   expect(clean(html).body).not.toContain('<summary>');
 });

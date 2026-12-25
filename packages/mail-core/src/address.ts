@@ -28,6 +28,9 @@ export function formatAddress({ name, email }: Address): string {
   return /[",;<>@]/.test(name) ? `"${name.replaceAll('"', '')}" <${email}>` : `${name} <${email}>`;
 }
 
+/** An address, also with blanks around its sign. In "Ana (@ana)" the bracket shows that it is only a handle. */
+const ADDRESS = /[^\s\p{Ps}](?:@\S|\s*@\s*[^\s@]+\.\p{L}{2,})/u;
+
 /** What to call somebody. A name with an address in it may claim to be someone else, so the real one replaces it. */
 export function displayName({ name, email }: Address): string {
   // What people see of it. Some characters are invisible, and some look like others.
@@ -35,7 +38,6 @@ export function displayName({ name, email }: Address): string {
     .normalize('NFKC')
     .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
     .trim();
-  // A bracket in front of the sign means that it is only a handle, as in "Ana (@ana)".
-  if (email && /[^\s\p{Ps}]@\S/u.test(seen)) return email;
+  if (email && ADDRESS.test(seen)) return email;
   return seen ? name : (email.split('@')[0] ?? email);
 }

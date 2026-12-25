@@ -1,5 +1,6 @@
 import MiniSearch, { type SearchOptions, type SearchResult } from 'minisearch';
 import type { FolderRole, Message, Thread } from '../schemas';
+import { shorten } from '../text';
 import { conversationIdOf, newTexts } from '../threads';
 
 export interface SearchDoc {
@@ -43,7 +44,7 @@ export function toSearchDoc(thread: Thread, messages: readonly Message[]): Searc
       .map(({ name, email }) => `${name} ${email}`)
       .join(' '),
     body: newTexts(messages)
-      .map(({ text }) => text)
+      .map(({ text }) => shorten(text, BODY_LIMIT))
       .reverse()
       .join('\n')
       .slice(0, BODY_LIMIT),

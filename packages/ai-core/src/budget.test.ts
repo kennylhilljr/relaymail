@@ -55,6 +55,19 @@ it('drops quoted history, and the oldest messages when there is no room for them
   expect(fit(600)).toEqual([['plan plan', 'I agree.'], { dropped: 1, cut: false }]);
 });
 
+/** A reply with the answer below everything it quotes, as on many mailing lists. */
+const longQuote = `On Monday, Kate wrote:\n${'> We talked about many things.\n'.repeat(1000)}> Is the launch on?\n\nNo, it is off.`;
+
+it('shortens a long quote before it loses the answer below it or the message before it', () => {
+  const messages = [message(1, 'Hello.'), message(2, longQuote)];
+  const { mail, trimmed } = fitConversation(messages, 1000, frameOf);
+  expect(mail[0]!.text).toBe('Hello.');
+  expect(mail[1]!.text).toMatch(
+    /^On Monday, Kate wrote:\n> \[…\]\n(?:> We talked.+\n)+> Is the launch on\?\n\nNo, it is off\.$/,
+  );
+  expect(trimmed).toEqual({ dropped: 0, cut: true });
+});
+
 it('keeps all of a forward, because what it passes on is new', () => {
   const forward =
     'What do you think?\n\n---------- Forwarded message ---------\nFrom: Kate\nDate: Monday\n\nHi.';
@@ -86,6 +99,19 @@ it('shares the room between separate messages', () => {
   expect(sizes[1]).toBe(sizes[2]);
   expect(300 + sizes.reduce((sum, size) => sum + size, 0)).toBeGreaterThan(1400);
   expect(300 + sizes.reduce((sum, size) => sum + size, 0)).toBeLessThanOrEqual(1500);
+});
+
+it('leaves out separate messages that don’t fit with what is written around them', () => {
+  const found = Array.from({ length: 12 }, (_, at) => ({ message: message(at, 'Yes.'), text: 'Yes.' }));
+  const { mail, trimmed } = fitMessages(found, 1000, (item) => (item.id === '0' ? 700 : 100));
+  expect(mail.map((item) => item.message.id)).toEqual(['0', '1', '2']);
+  expect(trimmed).toEqual({ dropped: 9, cut: false });
+});
+
+it('takes the answer below a long quote, also when only the quote has the words of the question', () => {
+  const found = [{ message: message(1, longQuote), text: longQuote }];
+  const [only] = fitMessages(found, 500, frameOf, ['talked', 'things', 'launch']).mail;
+  expect(only!.text).toMatch(/> Is the launch on\?\n\nNo, it is off\.$/);
 });
 
 it.each([

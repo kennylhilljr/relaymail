@@ -52,23 +52,27 @@ const SPANS: readonly (readonly [RegExp, SpanReader])[] = [
     (now, [count, unit = '']) => [day(now, -Number(count ?? 1) * (UNIT_DAYS[unit] ?? 1)), day(now, 1)],
   ],
   [
-    new RegExp(`\\b(since|last) (${WEEKDAYS.join('|')})\\b`),
-    (now, [word, name = '']) => {
+    // Any other day may be one that is still to come.
+    new RegExp(`(?:\\blast |(?<=\\bsince ))(${WEEKDAYS.join('|')})\\b`),
+    (now, [name = '']) => {
       const daysAgo = (now.getDay() - WEEKDAYS.indexOf(name) + 7) % 7 || 7;
-      return [day(now, -daysAgo), word === 'since' ? day(now, 1) : day(now, 1 - daysAgo)];
+      return [day(now, -daysAgo), day(now, 1 - daysAgo)];
     },
   ],
 ];
 
 /** Understands times only in English. In other languages every word is looked for, and the rarest count most. */
 export function readQuestion(text: string, now = Date.now()): Question {
+  const today = new Date(now);
   let rest = text.toLowerCase();
   let span: Question['span'] = null;
   for (const [pattern, read] of SPANS) {
     const match = pattern.exec(rest);
     if (!match) continue;
-    const [from, to] = read(new Date(now), match.slice(1));
-    span = { from, to };
+    const [from, to] = read(today, match.slice(1));
+    // "Since last week" goes on until now.
+    const goesOn = /\bsince (?:the )?$/.test(rest.slice(0, match.index));
+    span = { from, to: goesOn ? day(today, 1) : to };
     rest = rest.replace(pattern, ' ');
     break;
   }

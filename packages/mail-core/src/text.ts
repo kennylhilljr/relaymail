@@ -157,6 +157,42 @@ export function withoutQuotedReply(text: string): string {
   return text.slice(0, start).trimEnd() || text;
 }
 
+/** How much of a quote it takes to see what the answer below it is about. */
+const SHORT_QUOTE = 600;
+
+/** The end of a quote, from the start of a line if one is near. */
+function endOfQuote(quote: string): string {
+  if (quote.length <= SHORT_QUOTE) return quote;
+  const line = quote.indexOf('\n>', quote.length - SHORT_QUOTE);
+  if (line !== -1) return `> […]${quote.slice(line)}`;
+  return `> […] ${quote.slice(-SHORT_QUOTE).replace(/^\p{Surrogate}/u, '')}`;
+}
+
+/**
+ * For a text that is too long. A quote with something below it keeps only its end, which is what the answer is about.
+ * The last quote stays whole, because the end of the text can be cut instead.
+ */
+export function shortenQuotes(text: string): string {
+  const parts: string[] = [];
+  let quote: string[] = [];
+  for (const line of text.split('\n')) {
+    // Empty lines belong to the quote around them.
+    if (line.startsWith('>') || (quote.length > 0 && line.trim() === '')) {
+      quote.push(line);
+      continue;
+    }
+    if (quote.length > 0) parts.push(endOfQuote(quote.join('\n')));
+    quote = [];
+    parts.push(line);
+  }
+  return [...parts, ...quote].join('\n');
+}
+
+/** At most this many characters of a text. Quotes make room for the answers below them before the end is cut. */
+export function shorten(text: string, longest: number): string {
+  return text.length > longest ? shortenQuotes(text).slice(0, longest) : text;
+}
+
 /** What the sender wrote, without the history and without the lines that it answers. */
 export function ownWords(text: string): string {
   return withoutQuotedReply(text).replace(/^>.*$/gm, '').trim() || text;

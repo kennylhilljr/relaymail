@@ -93,6 +93,12 @@ it('takes the answer along, and does not search the history below it', async () 
   ]);
 });
 
+it('finds an answer below a quote that is longer than what is looked at', async () => {
+  const quote = `On Monday, Kate wrote:\n${'> We talked about many things.\n'.repeat(1200)}`;
+  const [source] = await ask('Is the crane cancelled?', small([`${quote}\nYes, it is cancelled.`]));
+  expect(source!.text).toMatch(/\n\nYes, it is cancelled\.$/);
+});
+
 it('ranks by meaning too when there is a model for it', async () => {
   const topic = (text: string) => (/overtime|working late/i.test(text) ? [1, 0] : [0, 1]);
   const embed = (texts: readonly string[]) => Promise.resolve(texts.map(topic));
