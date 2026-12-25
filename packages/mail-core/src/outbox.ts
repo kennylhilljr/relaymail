@@ -5,7 +5,7 @@ import type { Collection } from './store/types';
 
 export interface OutboxOptions {
   items: Collection<OutboxItem>;
-  /** Hands the message to the provider. Throws an `UnreachableError` if it never left, or why it was refused. */
+  /** Hands the message to the provider. Throws an `UnreachableError` if it can be tried again. */
   deliver(item: OutboxItem): Promise<void>;
   now(): number;
   onChange(): void;
@@ -37,12 +37,12 @@ export class Outbox {
     return item;
   }
 
-  /** Takes a message back and returns its draft, or null when it has already left. */
-  async cancel(id: string): Promise<Draft | null> {
+  /** Takes a message back and returns it, or null when it is on its way or has already left. */
+  async cancel(id: string): Promise<OutboxItem | null> {
     const item = await this.#options.items.change(id, (now) => (now.state === 'sending' ? now : null));
     if (!item || item.state === 'sending') return null;
     this.#options.onChange();
-    return item.draft;
+    return item;
   }
 
   /** Makes a message due. The tab that sends mail picks it up within a second. */
@@ -96,7 +96,9 @@ export class Outbox {
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'The message could not be sent.';
       const next: Partial<OutboxItem> =
-        error instanceof UnreachableError ? { sendAt: this.#options.now() + RETRY_MS } : { state: 'failed' };
+        error instanceof UnreachableError
+          ? { sendAt: this.#options.now() + RETRY_MS, isUncertain: error.mayHaveArrived }
+          : { state: 'failed', isUncertain: false };
       await this.#save({ ...item, ...next, error: reason });
     }
   }

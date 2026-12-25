@@ -23,7 +23,11 @@ export interface Identity {
 /** The provider can't be reached or asked us to wait. The request itself is fine, so it is worth repeating. */
 export class UnreachableError extends Error {
   override name = 'UnreachableError';
-  constructor(message = 'The mail server can’t be reached.') {
+  constructor(
+    message = 'The mail server can’t be reached.',
+    /** No answer came, so nobody can tell whether the request got through. */
+    readonly mayHaveArrived = false,
+  ) {
     super(message);
   }
 }

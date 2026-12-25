@@ -86,7 +86,17 @@ export function createMailServers({ plugins = MODERN, storage }: { plugins?: str
       return pair.client;
     },
   };
+  /** From now on, the IMAP server says no to this command for this folder. */
+  function refuse(command: string, folder: string): void {
+    const usual = imap.getCommandHandler(command);
+    imap.setCommandHandler(command, (connection, parsed, data, callback) => {
+      if (parsed.attributes?.[0]?.value !== folder) return usual(connection, parsed, data, callback);
+      const attributes = [{ type: 'TEXT', value: 'Permission denied' }];
+      connection.send({ tag: parsed.tag, command: 'NO', attributes }, command, parsed, data);
+      callback();
+    });
+  }
   const at = (port: number): MailServer => ({ host: 'localhost', port, security: 'none' });
   const servers: ImapServers = { username: EMAIL, imap: at(143), smtp: at(587) };
-  return { imap, network, servers, deliveries, imapConnections, smtpConnections };
+  return { imap, network, servers, deliveries, imapConnections, smtpConnections, refuse };
 }

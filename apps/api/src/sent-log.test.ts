@@ -1,7 +1,7 @@
 import type { Message, OutgoingMessage } from '@relaymail/mail-core';
 import { sentCopy, systemClock } from '@relaymail/mail-core/providers';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { createSentLog } from './sent-log';
+import { createSentLog, DeliveredError } from './sent-log';
 import { openDatabase } from './vault';
 
 const mail: OutgoingMessage = {
@@ -40,6 +40,14 @@ it('tries again after a failure', async () => {
   send.mockRejectedValueOnce(new Error('Refused'));
   await expect(sendOnce(mail, send)).rejects.toThrow('Refused');
   await expect(sendOnce(mail, send)).resolves.toMatchObject({ id: 'a/1' });
+});
+
+it('does not send again what went out with a problem', async () => {
+  const sendOnce = createSentLog(database, systemClock);
+  send.mockRejectedValueOnce(new DeliveredError('One address was refused', sentCopy(mail, place)));
+  await expect(sendOnce(mail, send)).rejects.toThrow('One address was refused');
+  await expect(sendOnce(mail, send)).resolves.toMatchObject({ id: 'a/1' });
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 it('asks to check the Sent folder when the server stopped halfway', async () => {

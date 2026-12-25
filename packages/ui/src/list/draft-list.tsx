@@ -1,5 +1,5 @@
 import { displayName, htmlToText, type Draft } from '@relaymail/mail-core';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Paperclip, Pencil, Trash2 } from 'lucide-react';
 import { useCollection } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { EmptyState } from '../components/empty-state';
@@ -37,7 +37,15 @@ export function DraftList() {
                 {formatPast(draft.updatedAt, now)}
               </span>
             </span>
-            <span className="block truncate font-medium">{draft.subject || 'No subject'}</span>
+            <span className="flex items-center gap-2">
+              <span className="truncate font-medium">{draft.subject || 'No subject'}</span>
+              {draft.attachments.some(({ contentId }) => contentId === null) && (
+                <Paperclip
+                  className="ml-auto size-3.5 shrink-0 text-muted-foreground"
+                  aria-label="Has attachments"
+                />
+              )}
+            </span>
             <span className="block truncate text-muted-foreground">{htmlToText(draft.html)}</span>
           </button>
           <IconButton label="Delete draft" onClick={() => void actions.discardDraft(draft, 'window')}>

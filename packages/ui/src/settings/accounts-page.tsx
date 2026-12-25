@@ -1,7 +1,7 @@
 import { htmlToText, type Account } from '@relaymail/mail-core';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
-import { useAccounts, useSyncState, useWaitingMail } from '../app/queries';
+import { useAccounts, useCollection, useSyncState, useWaitingMail } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -45,6 +45,7 @@ function RemoveButton({ account }: { account: Account }) {
   const [isAsking, setIsAsking] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
   const isLosingMail = useWaitingMail().some(({ draft }) => draft.accountId === account.id);
+  const isLosingDrafts = useCollection('drafts').some(({ accountId }) => accountId === account.id);
   // Signing out at the provider can take a moment. The card is gone when it has worked.
   const remove = async () => {
     setIsRemoving(true);
@@ -62,6 +63,7 @@ function RemoveButton({ account }: { account: Account }) {
     <div className="ml-auto flex items-center gap-2">
       <span className="text-xs">
         {account.provider === 'demo' ? 'Delete its mail?' : 'Sign out and delete the copy of its mail here?'}
+        {isLosingDrafts && ' Your drafts from this account go too.'}
         {isLosingMail && ' Messages waiting under Scheduled won’t be sent.'}
       </span>
       <Button size="sm" variant="outline" disabled={isRemoving} onClick={() => setIsAsking(false)}>

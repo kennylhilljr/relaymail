@@ -303,6 +303,23 @@ it('says in the inbox who did not get a message', async () => {
   await expect(failed).rejects.not.toBeInstanceOf(UnreachableError);
 });
 
+it('says that a message went out even if the news about a refused address does not arrive', async () => {
+  const { adapter, refuse } = open({ storage });
+  refuse('APPEND', 'INBOX');
+  const sending = adapter.send(outgoing({ cc: [{ name: '', email: 'nobody@harborline.example' }] }));
+  await expect(sending).rejects.toThrow('Everyone except nobody@harborline.example got this message.');
+  await expect(sending).rejects.toMatchObject({ copy: { subject: 'Numbers' } });
+});
+
+it('reads the other folders when one can’t be opened', async () => {
+  const { copy, adapter, refuse } = open({ storage });
+  refuse('EXAMINE', 'Sent Items');
+  await copy.sync();
+  expect(copy.list()).toEqual(['INBOX: Lunch (new)', 'INBOX: Rates (star)', 'Projects/Alpha: Kickoff']);
+  refuse('EXAMINE', 'INBOX');
+  await expect(adapter.sync(null)).rejects.toThrow('Permission denied');
+});
+
 it('leaves out the labels that Gmail lists as folders', async () => {
   const folders = {
     '[Gmail]': {

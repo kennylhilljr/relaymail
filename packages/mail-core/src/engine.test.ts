@@ -25,7 +25,8 @@ let engine: MailEngine;
 let apply: MailAdapter['apply'];
 /** Stands in for the demo provider's own sync when a test sets it. */
 let sync: MailAdapter['sync'] | null;
-let isOffline = false;
+/** What happens to a message instead of being sent. */
+let offline: UnreachableError | null;
 /** The ids of the messages that were handed to the provider. */
 let sent: string[];
 
@@ -40,7 +41,7 @@ function open(): Promise<MailEngine> {
         apply: (change) => apply(change),
         sync: (cursor) => (sync ?? demo.sync)(cursor),
         send: (message) => {
-          if (isOffline) return Promise.reject(new UnreachableError());
+          if (offline) return Promise.reject(offline);
           sent.push(message.id);
           return demo.send(message);
         },
@@ -53,6 +54,7 @@ beforeEach(async () => {
   clock = start;
   apply = vi.fn(() => Promise.resolve({}));
   sync = null;
+  offline = null;
   sent = [];
   store = await openSqliteStore(createMemoryDriver());
   await store.accounts.put(mailbox.accounts);
@@ -89,6 +91,26 @@ describe('threads', () => {
 
     await undo();
     expect(subjects(inbox)).toContain(budget);
+  });
+
+  it('takes back only what the action did', async () => {
+    const { id } = threadOf(budget);
+    const undoArchive = await engine.act([id], { type: 'move', to: { role: 'archive' } });
+    await engine.act([id], { type: 'read', read: true });
+    await undoArchive();
+    expect(subjects(inbox)).toContain(budget);
+    expect(threadOf(budget).unreadCount).toBe(0);
+
+    const label = (await store.labels.all()).find(
+      ({ id: labelId, accountId }) => accountId === work.id && !threadOf(budget).labelIds.includes(labelId),
+    )!;
+    const undoLabel = await engine.act([id], { type: 'label', labelId: label.id, on: true });
+    const undoSnooze = await engine.act([id], { type: 'snooze', until: start + 60_000 });
+    await engine.act([id], { type: 'move', to: { role: 'archive' } });
+    await undoLabel();
+    await undoSnooze();
+    expect(subjects(inbox)).not.toContain(budget);
+    expect(threadOf(budget).labelIds).not.toContain(label.id);
   });
 
   it('keeps a message that arrives between an action and its undo', async () => {
@@ -141,10 +163,13 @@ describe('syncing', () => {
     expect(await store.pending.all()).toHaveLength(1);
   });
 
-  it('takes an edit back when the provider refuses it', async () => {
-    apply = vi.fn().mockRejectedValue(new ChangeRejectedError());
+  it('takes an edit back when the provider refuses it, and says why', async () => {
+    apply = vi.fn().mockRejectedValue(new ChangeRejectedError('This folder is read-only.'));
+    const reasons: (string | null)[] = [];
+    engine.subscribe(({ refused }) => reasons.push(refused));
     await engine.act([threadOf(budget).id], { type: 'move', to: { role: 'archive' } });
     await vi.waitFor(() => expect(subjects(inbox)).toContain(budget));
+    await vi.waitFor(() => expect(reasons).toContain('This folder is read-only.'));
     expect(await store.pending.all()).toEqual([]);
   });
 
@@ -342,7 +367,7 @@ describe('sending', () => {
     });
     clock = start + 4000;
     await engine.tick();
-    expect(await engine.outbox.cancel(item.id)).toMatchObject({ id: 'draft' });
+    expect(await engine.outbox.cancel(item.id)).toMatchObject({ draft: { id: 'draft' } });
     clock = start + 60_000;
     await engine.tick();
     expect(threadOf('Renewal before our quarter closes').messageCount).toBe(2);
@@ -416,16 +441,27 @@ describe('sending', () => {
   });
 
   it('waits when there is no connection and sends the message later', async () => {
-    isOffline = true;
+    offline = new UnreachableError();
     await engine.outbox.queue(draftTo('jonas@fjordfreight.example'), { sendAt: start, scheduled: false });
     clock = start + 1000;
     await engine.tick();
     const [waiting] = await store.outbox.all();
     expect(waiting).toMatchObject({ state: 'queued', error: 'The mail server can’t be reached.' });
-    isOffline = false;
+    offline = null;
     clock = start + 60_000;
     await engine.tick();
     expect(await store.outbox.all()).toEqual([]);
+  });
+
+  it('remembers when nobody knows whether a message got out', async () => {
+    offline = new UnreachableError('No answer.', true);
+    const { id } = await engine.outbox.queue(draftTo('jonas@fjordfreight.example'), {
+      sendAt: start,
+      scheduled: false,
+    });
+    clock = start + 1000;
+    await engine.tick();
+    expect(await engine.outbox.cancel(id)).toMatchObject({ isUncertain: true });
   });
 
   it('never offers to send a message again because its copy could not be stored', async () => {

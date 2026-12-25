@@ -1,5 +1,6 @@
 import { displayName, isInInbox, type ChangeKind, type MailEngine } from '@relaymail/mail-core';
 import type { Platform } from '@relaymail/platform';
+import { toast } from 'sonner';
 import { useSettings } from '../state/settings';
 
 const SYNC_EVERY = 60_000;
@@ -46,6 +47,13 @@ function reportUnread(engine: MailEngine, platform: Platform): void {
   report();
 }
 
+/** Edits show up at once, so somebody has to say it when the mail server doesn't want one. */
+function reportRefusals(engine: MailEngine): void {
+  engine.subscribe(({ refused }) => {
+    if (refused !== null) toast.error('Your change was taken back', { id: 'refused', description: refused });
+  });
+}
+
 /** Sends due mail, wakes snoozed threads, fetches new mail and announces it. */
 function runMailLoop(engine: MailEngine, platform: Platform): void {
   const sync = () => {
@@ -75,6 +83,7 @@ export function startBackgroundWork(
 ): void {
   shareWithOtherTabs(engine, reloadSettings);
   reportUnread(engine, platform);
+  reportRefusals(engine);
   const work = async () => {
     // Whoever had the lock is gone, so a message that was still on its way was cut off.
     await engine.outbox.recover();

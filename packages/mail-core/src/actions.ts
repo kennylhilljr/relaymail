@@ -84,6 +84,31 @@ export function editThread(thread: Thread, action: ThreadAction): Thread {
   }
 }
 
+/** Takes back what an action did to a message. Whatever has changed again since then stays as it is now. */
+export function revertMessage(now: Message, before: Message, after: Message): Message {
+  const added = after.labelIds.filter((id) => !before.labelIds.includes(id));
+  const removed = before.labelIds.filter((id) => !after.labelIds.includes(id));
+  const others = now.labelIds.filter((id) => !added.includes(id) && !removed.includes(id));
+  return {
+    ...now,
+    read: now.read === after.read ? before.read : now.read,
+    starred: now.starred === after.starred ? before.starred : now.starred,
+    folderId: now.folderId === after.folderId ? before.folderId : now.folderId,
+    labelIds: [...others, ...removed],
+  };
+}
+
+/** The same for a thread. Snoozing and sorting each come back as a whole or not at all. */
+export function revertThread(now: Thread, before: Thread, after: Thread): Thread {
+  const isUntouched = (...keys: (keyof Thread)[]) => keys.every((key) => now[key] === after[key]);
+  const { snoozedUntil, resurfacedAt, category, focused, sortedBy } = before;
+  return {
+    ...now,
+    ...(isUntouched('snoozedUntil', 'resurfacedAt') ? { snoozedUntil, resurfacedAt } : {}),
+    ...(isUntouched('category', 'focused', 'sortedBy') ? { category, focused, sortedBy } : {}),
+  };
+}
+
 /** Repeats an edit on a stored message: one from another mail program, or our own on a copy that predates it. */
 export function replayEdit(
   message: Message,

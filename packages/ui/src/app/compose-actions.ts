@@ -21,6 +21,8 @@ type Place = OpenComposer['place'];
 const SAVE_AFTER = 500;
 /** Gmail and Outlook both refuse more than this. */
 const MAX_BYTES = 25 * 1024 * 1024;
+/** A toast keeps its old options until they are replaced. */
+const plain = { action: undefined, duration: undefined };
 const MENTIONS_FILE = /\b(?:attached|attachments?|attaching|enclosed)\b/i;
 
 function problemWith(draft: Draft): Notice | null {
@@ -45,10 +47,14 @@ export type ComposeActions = ReturnType<typeof createComposeActions>;
 
 export function createComposeActions({ engine, platform }: Services) {
   const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Messages in their undo window, with the place their composer had. */
-  const leaving = new Map<string, Place>();
+  /** Files that are being read for a draft. Each promise tells whether all of them could be. */
+  const adding = new Map<string, Promise<boolean>>();
+  /** Messages the user wants to hear the end of, by their id in the outbox. */
+  const leaving = new Map<string, Draft>();
   /** Those of them that wait for a connection, which the user has been told. */
   const delayed = new Set<string>();
+  /** Messages whose files are being loaded before they are forwarded. */
+  const forwarding = new Set<string>();
 
   const composerOf = (id: string) => useUi.getState().composers.find(({ draft }) => draft.id === id);
 
@@ -138,34 +144,49 @@ export function createComposeActions({ engine, platform }: Services) {
 
   async function takeBack(itemId: string, place: Place): Promise<void> {
     leaving.delete(itemId);
-    toast.dismiss(itemId);
-    const draft = await engine.outbox.cancel(itemId);
-    if (!draft) {
-      toast('Too late, the message has already been sent.');
-      return;
+    const item = await engine.outbox.cancel(itemId);
+    if (!item) {
+      const current = await engine.store.outbox.get(itemId);
+      if (!current) {
+        toast.info('Too late, the message has already been sent.', { ...plain, id: itemId });
+        return;
+      }
+      toast.loading('Too late, the message is being sent…', { ...plain, id: itemId });
+      // It can still fail. And it may have left a moment ago, so this looks right away.
+      leaving.set(itemId, current.draft);
+      return reportSent();
     }
-    await engine.save('drafts', [draft]);
-    openDraft(draft, place);
+    delayed.delete(itemId);
+    toast.dismiss(itemId);
+    await engine.save('drafts', [item.draft]);
+    openDraft(item.draft, place);
+    if (item.isUncertain) {
+      const text = 'The server never answered, so this message may have gone out.';
+      toast.warning(`${text} Check your Sent folder before you send it again.`, { duration: 20_000 });
+    }
   }
 
   /** Follows messages out of the outbox, so the user hears whether they were really sent. */
   async function reportSent(): Promise<void> {
     if (leaving.size === 0) return;
     const items = new Map((await engine.store.outbox.all()).map((item) => [item.id, item]));
-    for (const id of leaving.keys()) {
+    const drafts = new Set((await engine.store.drafts.all()).map((draft) => draft.id));
+    for (const [id, draft] of leaving) {
       const item = items.get(id);
       if (item && item.state !== 'failed') {
         if (item.error !== null && !delayed.has(id)) {
           delayed.add(id);
-          toast(`${item.error} Your message goes out when there is a connection.`, { id, duration: 10_000 });
+          const text = `${item.error} Your message goes out when there is a connection.`;
+          toast.info(text, { id, duration: 10_000 });
         }
         continue;
       }
       leaving.delete(id);
-      // A toast keeps its old options until they are replaced.
-      const options = { id, action: undefined, duration: undefined };
-      if (!item) toast.success('Message sent', options);
-      else toast.error(`Not sent. ${item.error ?? ''} It is waiting under Scheduled.`, options);
+      delayed.delete(id);
+      if (item) toast.error(`Not sent. ${item.error ?? ''} It is waiting under Scheduled.`, { ...plain, id });
+      // It never left when it is a draft again, which another tab can do, or when its account was removed.
+      else if (drafts.has(draft.id) || !engine.accounts.has(draft.accountId)) toast.dismiss(id);
+      else toast.success('Message sent', { ...plain, id });
     }
   }
   engine.subscribe(({ kinds }) => {
@@ -177,6 +198,15 @@ export function createComposeActions({ engine, platform }: Services) {
 
   /** Without `sendAt` it goes out after the undo window. */
   async function send(id: string, sendAt?: number): Promise<void> {
+    const files = adding.get(id);
+    if (files) {
+      patchComposer(id, {
+        notice: { text: 'One moment, a file is still being added.', canSendAnyway: false },
+      });
+      if (!(await files)) return;
+      // A picture goes into the text right after it was read, and has to be there.
+      await new Promise((resolve) => setTimeout(resolve));
+    }
     const composer = composerOf(id);
     if (!composer) return;
     const { draft, place, notice } = composer;
@@ -204,12 +234,41 @@ export function createComposeActions({ engine, platform }: Services) {
       offerUndo(`Scheduled for ${formatUpcoming(sendAt, now)}`, () => takeBack(item.id, place));
       return;
     }
-    leaving.set(item.id, place);
+    leaving.set(item.id, draft);
     const undo = setUndo(() => takeBack(item.id, place));
     toast.loading('Sending…', {
       id: item.id,
       duration: Infinity,
-      action: { label: 'Undo', onClick: () => void undo() },
+      action: {
+        label: 'Undo',
+        onClick(event) {
+          // The message stays on screen, because it has to say so when it is too late.
+          event.preventDefault();
+          void undo();
+        },
+      },
+    });
+  }
+
+  /** Copies a file into the store. It is sent from there. */
+  async function storeFile(file: File, inline: boolean): Promise<Attachment> {
+    const id = newId();
+    await engine.save('blobs', [{ id, base64: await fileToBase64(file) }]);
+    return {
+      id,
+      name: file.name || 'image.png',
+      mimeType: file.type || 'application/octet-stream',
+      size: file.size,
+      contentId: inline ? id : null,
+    };
+  }
+
+  /** Lets `send` wait for files that are being read. */
+  function trackFiles(id: string, reading: Promise<boolean>): void {
+    const all = Promise.all([adding.get(id), reading]).then(([earlier = true, now]) => earlier && now);
+    adding.set(id, all);
+    void all.then(() => {
+      if (adding.get(id) === all) adding.delete(id);
     });
   }
 
@@ -240,26 +299,27 @@ export function createComposeActions({ engine, platform }: Services) {
       const found = await findMessage(messageId);
       if (!found) return;
       const { message, account } = found;
-      const files = await Promise.all(
-        message.attachments
+      if (forwarding.has(message.id)) return;
+      forwarding.add(message.id);
+      const toastId = `forward-${message.id}`;
+      const patience = setTimeout(() => toast.loading('Loading the attached files…', { id: toastId }), 400);
+      try {
+        const copies = message.attachments
           .filter((file) => file.contentId === null)
-          .map(async (file) => ({
-            copy: { ...file, id: newId() },
-            base64: await engine.attachment(message, file),
-          })),
-      );
-      await engine.save(
-        'blobs',
-        files.map(({ copy, base64 }) => ({ id: copy.id, base64 })),
-      );
-      openDraft(
-        forwardDraft(
-          message,
-          account,
-          files.map(({ copy }) => copy),
-        ),
-        'window',
-      );
+          .map(async (file) => {
+            const copy = { ...file, id: newId() };
+            await engine.save('blobs', [{ id: copy.id, base64: await engine.attachment(message, file) }]);
+            return copy;
+          });
+        openDraft(forwardDraft(message, account, await Promise.all(copies)), 'window');
+        toast.dismiss(toastId);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : '';
+        toast.error(`The attached files could not be loaded. ${reason}`, { id: toastId });
+      } finally {
+        clearTimeout(patience);
+        forwarding.delete(message.id);
+      }
     },
     async addFiles(id: string, files: readonly File[], inline: boolean): Promise<Attachment[]> {
       const before = composerOf(id)?.draft.attachments ?? [];
@@ -268,23 +328,29 @@ export function createComposeActions({ engine, platform }: Services) {
         toast.error('Attachments can be 25 MB together at most.');
         return [];
       }
-      const added = await Promise.all(
-        files.map(async (file): Promise<Attachment> => {
-          const fileId = newId();
-          await engine.save('blobs', [{ id: fileId, base64: await fileToBase64(file) }]);
-          return {
-            id: fileId,
-            name: file.name || 'image.png',
-            mimeType: file.type || 'application/octet-stream',
-            size: file.size,
-            contentId: inline ? fileId : null,
-          };
-        }),
-      );
-      // Read again: the user may have typed while the files were loading.
-      const attachments = composerOf(id)?.draft.attachments ?? [];
-      updateDraft(id, { attachments: [...attachments, ...added] });
-      return added;
+      // An untouched draft is not kept when its composer is closed. This one has to be there for its files.
+      updateDraft(id, {});
+      const reading = Promise.allSettled(files.map((file) => storeFile(file, inline)));
+      const isComplete = async () => (await reading).every(({ status }) => status === 'fulfilled');
+      trackFiles(id, isComplete());
+      const results = await reading;
+      const added = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+      const unread = files.filter((_, index) => results[index]?.status === 'rejected');
+      for (const { name } of unread) toast.error(`${name} could not be read, so it is not attached.`);
+
+      // Looked up again: the user may have typed while the files were loading.
+      const composer = composerOf(id);
+      if (composer) {
+        updateDraft(id, { attachments: [...composer.draft.attachments, ...added] });
+        return added;
+      }
+      // Or closed the composer. There is no text to put a picture into now, so it is attached instead.
+      const draft = await engine.store.drafts.get(id);
+      const attached = added.map((file) => ({ ...file, contentId: null }));
+      if (draft) {
+        await engine.save('drafts', [{ ...draft, attachments: [...draft.attachments, ...attached] }]);
+      }
+      return [];
     },
     async discardDraft(draft: Draft, place: Place) {
       stopTimer(draft.id);

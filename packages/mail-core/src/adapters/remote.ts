@@ -67,7 +67,7 @@ export function createRemoteAdapter(callServer: CallServer): MailAdapter {
       answer = await callServer(operation, input);
     } catch {
       // The server remembers what it has sent, so even sending is safe to repeat.
-      throw new UnreachableError('The RelayMail server can’t be reached.');
+      throw new UnreachableError('The RelayMail server can’t be reached.', true);
     }
     return readAnswer(answer, schema);
   }

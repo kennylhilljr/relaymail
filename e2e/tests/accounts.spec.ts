@@ -84,6 +84,21 @@ test('an account that was signed out asks for it, and can be removed', async ({ 
   await expect(mailboxes.getByRole('button', { name: 'kim@example.com' })).toHaveCount(0);
 });
 
+test('a change that the mail server refuses is taken back, and the user hears why', async ({
+  app,
+  page,
+  server,
+}) => {
+  server.accounts = [google];
+  server.refusal = 'This folder is read-only.';
+  await app.open();
+  await app.thread('Dinner on Friday?').click();
+  await app.press('e');
+  await expect(page.getByText('Your change was taken back')).toBeVisible();
+  await expect(page.getByText('This folder is read-only.')).toBeVisible();
+  await expect(app.thread('Dinner on Friday?')).toBeVisible();
+});
+
 test('without any account, writing leads to adding one', async ({ app, page }) => {
   const settings = await app.openSettings('Accounts');
   const cards = settings.getByRole('listitem');

@@ -1,4 +1,5 @@
-import { expect, test, type App } from './app';
+import { App, expect, test } from './app';
+import { google } from './server';
 
 async function write(app: App, subject: string): Promise<void> {
   await app.press('c');
@@ -28,6 +29,54 @@ test('a message can be taken back, and goes out when it is not', async ({ app, p
   await expect(page.getByText('Message sent')).toBeVisible({ timeout: 15_000 });
   await app.press('g', 't');
   await expect(app.rows.first()).toContainText('Breakfast on Friday');
+});
+
+test('an undo that comes too late says so, and the message is followed to its end', async ({
+  app,
+  page,
+  server,
+}) => {
+  let arrive: () => void = () => undefined;
+  server.delivery = new Promise((resolve) => (arrive = resolve));
+  server.accounts = [google];
+  await app.open();
+  await write(app, 'Breakfast on Friday');
+  await app.composer.getByLabel('From').selectOption({ label: 'Kim Rivera (kim@example.com)' });
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => server.sent, { timeout: 20_000 }).toEqual(['Breakfast on Friday']);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('Too late, the message is being sent…')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  arrive();
+  await expect(page.getByText('Message sent')).toBeVisible();
+});
+
+test('a message without an answer may have gone out, and is not called sent', async ({
+  app,
+  page,
+  server,
+  context,
+}) => {
+  server.accounts = [google];
+  await app.open();
+  await write(app, 'Breakfast on Friday');
+  await app.composer.getByLabel('From').selectOption({ label: 'Kim Rivera (kim@example.com)' });
+  server.isRunning = false;
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  const waiting = page.getByText('Your message goes out when there is a connection.');
+  await expect(waiting).toBeVisible({ timeout: 20_000 });
+
+  const second = new App(await context.newPage());
+  await second.page.route('**/api/**', (route) => server.answer(route));
+  await second.open();
+  await second.press('g', 'c');
+  const item = second.page.getByRole('listitem').filter({ hasText: 'Breakfast on Friday' });
+  await item.getByRole('button', { name: 'Edit' }).click();
+  await expect(second.composer.getByLabel('Subject')).toHaveValue('Breakfast on Friday');
+  await expect(second.page.getByText('this message may have gone out')).toBeVisible();
+  await expect(waiting).toBeHidden({ timeout: 5000 });
+  await expect(page.getByText('Message sent')).toHaveCount(0);
 });
 
 test('two quick clicks on Send are one message', async ({ app, page }) => {
@@ -66,6 +115,37 @@ test('it asks before a message goes out without what it needs', async ({ app }) 
   await app.page.keyboard.type('The numbers are attached.');
   await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(app.composer.getByRole('alert')).toContainText('nothing is attached');
+});
+
+test('a file that is still being read is not left behind', async ({ app, page }) => {
+  // Large files take this long.
+  await page.evaluate(() => {
+    window.FileReader = class extends FileReader {
+      override readAsDataURL(file: Blob): void {
+        setTimeout(() => super.readAsDataURL(file), 1000);
+      }
+    };
+  });
+  const attach = (name: string) =>
+    app.composer
+      .getByLabel('Files to attach')
+      .setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('One. Two.') });
+  await write(app, 'The plan');
+  await attach('plan.txt');
+  await app.composer.getByRole('button', { name: 'Save and close' }).click();
+  await app.press('g', 'd');
+  const draft = page.getByRole('button', { name: 'The plan' });
+  await expect(draft.getByLabel('Has attachments')).toBeVisible();
+  await draft.click();
+  const files = app.composer.getByRole('list', { name: 'Attached files' });
+  await expect(files).toContainText('plan.txt');
+
+  await attach('map.txt');
+  await app.composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(app.composer.getByRole('alert')).toContainText('still being added');
+  await expect(app.composer).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(files).toContainText('map.txt');
 });
 
 test('files, pictures and templates end up in the message', async ({ app, page }) => {

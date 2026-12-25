@@ -5,6 +5,17 @@ import { z } from 'zod';
 
 const MONTH = 30 * 24 * 3_600_000;
 
+/** The message went out, and there is something the user has to know about it. It must not be sent again. */
+export class DeliveredError extends Error {
+  override name = 'DeliveredError';
+  constructor(
+    message: string,
+    readonly copy: Message,
+  ) {
+    super(message);
+  }
+}
+
 /** Where the sent copy is. What the message said is not kept. */
 const PlaceSchema = z.object({
   id: z.string(),
@@ -42,14 +53,16 @@ export function createSentLog(database: DatabaseSync, clock: Clock) {
     }
     forgetOld.run(clock.now() - MONTH);
     begin.run(mail.id, clock.now());
+    const remember = (copy: Message) => finish.run(JSON.stringify(PlaceSchema.parse(copy)), mail.id);
     const run = send()
       .then(
         (message) => {
-          finish.run(JSON.stringify(PlaceSchema.parse(message)), mail.id);
+          remember(message);
           return message;
         },
         (error: unknown) => {
-          forget.run(mail.id);
+          if (error instanceof DeliveredError) remember(error.copy);
+          else forget.run(mail.id);
           throw error;
         },
       )

@@ -5,6 +5,8 @@ import {
   editThread,
   replayEdit,
   reverseEdit,
+  revertMessage,
+  revertThread,
   type ThreadAction,
 } from './actions';
 import {
@@ -47,6 +49,8 @@ export interface EngineChange {
   arrived: readonly Message[];
   /** Everything was read again and nothing new happened, so other tabs don't need to hear about it. */
   reloaded: boolean;
+  /** Why the provider didn't accept an edit. By now, the edit has been taken back here as well. */
+  refused: string | null;
 }
 
 export interface SyncState {
@@ -75,6 +79,12 @@ export interface EngineOptions {
 }
 
 export type Undo = () => Promise<void>;
+
+/** Threads with all of their messages, before or after an action. The threads are in the same order in both. */
+interface Snapshot {
+  threads: readonly Thread[];
+  messages: readonly Message[];
+}
 
 /** Collections the UI edits directly. Threads and messages go through `act` and `sync` instead. */
 export type EditableName = 'accounts' | 'tasks' | 'events' | 'drafts' | 'snippets' | 'blobs';
@@ -168,7 +178,7 @@ export class MailEngine {
     for (const byAccount of [this.#adapters, this.#syncStates, this.#turns]) {
       for (const id of byAccount.keys()) if (!this.#accounts.has(id)) byAccount.delete(id);
     }
-    this.#emit([...COLLECTION_NAMES, 'settings'], [], [], true);
+    this.#emit([...COLLECTION_NAMES, 'settings'], { reloaded: true });
     return threads.filter((thread) => !isKnown(thread));
   }
 
@@ -220,20 +230,28 @@ export class MailEngine {
         return buildThread(edited, account.email, editThread(thread, action));
       });
       await this.#commit(before, after, threads);
-      return () => this.#undo(before, oldThreads);
+      return () => this.#undo({ threads: oldThreads, messages: before }, { threads, messages: after });
     });
   }
 
-  /** Puts messages back as they were. Mail that arrived in the meantime stays. */
-  #undo(before: readonly Message[], oldThreads: readonly Thread[]): Promise<void> {
+  /** Takes back what an action did. Mail that has arrived since stays, and so does everything done since. */
+  #undo(before: Snapshot, after: Snapshot): Promise<void> {
     return this.#exclusive(async () => {
-      const old = new Map(before.map((message) => [this.#currentId(message.id), message]));
-      const current = await this.store.messagesInThreads(oldThreads.map((thread) => thread.id));
-      const restored = current.map((message) => ({ ...(old.get(message.id) ?? message), id: message.id }));
+      const byId = ({ messages }: Snapshot) =>
+        new Map(messages.map((message) => [this.#currentId(message.id), message]));
+      const [old, edited] = [byId(before), byId(after)];
+      const current = await this.store.messagesInThreads(before.threads.map(({ id }) => id));
+      const restored = current.map((message) => {
+        const [was, became] = [old.get(message.id), edited.get(message.id)];
+        return was && became ? revertMessage(message, was, became) : message;
+      });
       const groups = groupByThread(restored);
-      const threads = oldThreads.flatMap((thread) => {
-        const messages = groups.get(thread.id);
-        return messages ? buildThread(messages, this.#account(thread.accountId).email, thread) : [];
+      const threads = before.threads.flatMap((was, index) => {
+        const now = this.#threads.get(was.id);
+        const became = after.threads[index];
+        const messages = groups.get(was.id);
+        if (!now || !became || !messages) return [];
+        return buildThread(messages, this.#account(was.accountId).email, revertThread(now, was, became));
       });
       await this.#commit(current, restored, threads);
     });
@@ -259,10 +277,7 @@ export class MailEngine {
     await this.store.messages.put(after.filter((message) => touched.has(message.id)));
     await this.store.pending.put(pending);
     await this.#saveThreads(threads, []);
-    this.#emit(
-      ['threads', 'messages'],
-      threads.map((thread) => thread.id),
-    );
+    this.#emit(['threads', 'messages'], { threadIds: threads.map((thread) => thread.id) });
     // Failures stay in `pending` and are tried again on the next sync, which reports them.
     for (const accountId of accountIds) void this.#flush(accountId).catch(() => undefined);
   }
@@ -337,7 +352,7 @@ export class MailEngine {
       const orphans = items.filter((item) => !accounts.has(accountIdOf(item)));
       await this.store[name].remove(orphans.map(({ id }) => id));
     }
-    this.#emit(COLLECTION_NAMES, threadIds);
+    this.#emit(COLLECTION_NAMES, { threadIds });
     // In small steps, so that other reads and edits get through in between.
     for (let start = 0; start < threadIds.length; start += 500) {
       const some = threadIds.slice(start, start + 500);
@@ -500,7 +515,7 @@ export class MailEngine {
         threadIds.filter((id) => !groups.has(id)),
       );
       if (threadIds.length > 0) kinds.add('threads').add('messages');
-      if (kinds.size > 0) this.#emit(kinds, threadIds, arrived);
+      if (kinds.size > 0) this.#emit(kinds, { threadIds, arrived });
     });
   }
 
@@ -546,10 +561,7 @@ export class MailEngine {
         .filter(isDue)
         .map((thread) => ({ ...thread, snoozedUntil: null, resurfacedAt: now }));
       await this.#saveThreads(woken, []);
-      this.#emit(
-        ['threads'],
-        woken.map((thread) => thread.id),
-      );
+      this.#emit(['threads'], { threadIds: woken.map((thread) => thread.id) });
     });
   }
 
@@ -622,6 +634,7 @@ export class MailEngine {
       // The provider kept its version, so ours has to follow.
       await this.store.pending.remove([next.id]);
       await this.ingest(accountId, { messages: [], edits: [reverseEdit(next.change)] });
+      this.#emit([], { refused: reasonOf(error) });
     }
     return true;
   }
@@ -646,7 +659,7 @@ export class MailEngine {
           change: { ...item.change, messageIds: item.change.messageIds.map((id) => this.#currentId(id)) },
         })),
       );
-      this.#emit(['messages'], [...new Set(moved.map(({ threadId }) => threadId))]);
+      this.#emit(['messages'], { threadIds: [...new Set(moved.map(({ threadId }) => threadId))] });
     });
   }
 
@@ -707,13 +720,9 @@ export class MailEngine {
     this.#emit(['sync']);
   }
 
-  #emit(
-    kinds: Iterable<ChangeKind>,
-    threadIds: readonly string[] = [],
-    arrived: readonly Message[] = [],
-    reloaded = false,
-  ): void {
-    const change: EngineChange = { kinds: new Set(kinds), threadIds, arrived, reloaded };
+  #emit(kinds: Iterable<ChangeKind>, details: Partial<Omit<EngineChange, 'kinds'>> = {}): void {
+    const nothing = { threadIds: [], arrived: [], reloaded: false, refused: null };
+    const change: EngineChange = { ...nothing, ...details, kinds: new Set(kinds) };
     for (const listener of this.#listeners) listener(change);
   }
 }

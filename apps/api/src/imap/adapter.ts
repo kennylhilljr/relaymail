@@ -23,6 +23,7 @@ import {
 import type { ImapServers } from '@relaymail/platform';
 import type { ImapFlow, MailboxObject } from 'imapflow';
 import { z } from 'zod';
+import { DeliveredError } from '../sent-log';
 import { connectImap, ImapConnection, type Network } from './connection';
 import { listFolders, type ImapFolder } from './folders';
 import { readFile, readMessages, type FoundMessage } from './messages';
@@ -84,6 +85,13 @@ interface News {
 function toggle(set: Set<number>, uid: number, on: boolean): void {
   if (on) set.add(uid);
   else set.delete(uid);
+}
+
+/** The server refused something, and the connection is fine. */
+function isRefusal(client: ImapFlow, error: unknown): boolean {
+  return (
+    client.usable && error instanceof Error && 'responseStatus' in error && error.responseStatus === 'NO'
+  );
 }
 
 /** The library only says that a command failed. If the connection is still there, the server didn't want it. */
@@ -336,7 +344,11 @@ export function createImapAdapter({
   }
 
   /** Everyone else got the message, so it didn't fail. The news comes as mail, the way servers do it. */
-  async function reportRefused(mail: OutgoingMessage, list: readonly Refusal[], date: number): Promise<void> {
+  async function reportRefused(
+    mail: OutgoingMessage,
+    list: readonly Refusal[],
+    copy: Message,
+  ): Promise<void> {
     const lines = list.map(({ address, reason }) => `${address}: ${reason}`).join('\n');
     const text = `The mail server did not accept your message for:\n\n${lines}\n\nIt went out to everyone else.`;
     const notice = {
@@ -353,12 +365,13 @@ export function createImapAdapter({
       inReplyTo: messageIdOf(mail),
       references: [...mail.references, messageIdOf(mail)],
     };
-    const raw = buildMime(notice, { bcc: false, date });
+    const raw = buildMime(notice, { bcc: false, date: copy.sentAt });
     await connection
-      .run((client) => client.append('INBOX', raw, [], new Date(date)))
+      .run((client) => client.append('INBOX', raw, [], new Date(copy.sentAt)))
       .catch(() => {
         const addresses = list.map(({ address }) => address).join(', ');
-        throw new Error(`Everyone except ${addresses} got this message. Write to them again on their own.`);
+        const text = `Everyone except ${addresses} got this message. Write to them again on their own.`;
+        throw new DeliveredError(text, copy);
       });
   }
 
@@ -384,10 +397,16 @@ export function createImapAdapter({
         for (let count = 0; count < FOLDERS_AT_ONCE && news.messages.length < PAGE; count++) {
           const [next, ...rest] = todo;
           if (!next) break;
-          const state = await readFolder(client, next, states.get(next.path), news);
-          if (state) states.set(next.path, state);
-          else states.delete(next.path);
-          if (!state?.missing) todo = rest;
+          try {
+            const state = await readFolder(client, next, states.get(next.path), news);
+            if (state) states.set(next.path, state);
+            else states.delete(next.path);
+            if (!state?.missing) todo = rest;
+          } catch (error) {
+            // One folder that nobody may open must not keep new mail out. It gets another try in the next round.
+            if (next.role === 'inbox' || !isRefusal(client, error)) throw error;
+            todo = rest;
+          }
         }
         return {
           ...(folders ? { folders } : {}),
@@ -429,13 +448,13 @@ export function createImapAdapter({
       const raw = buildMime(mail, { bcc: false, date: sentAt });
       const refusals = await sendOverSmtp(servers, password, network, { from: mail.from.email, to, raw });
       // It is on its way. Trouble with the copy must not look as if the message had stayed here.
-      const copy = await connection.run((client) => keepCopy(client, mail, sentAt)).catch(() => null);
-      if (refusals.length > 0) await reportRefused(mail, refusals, sentAt);
-      if (copy) return copy;
+      const stored = await connection.run((client) => keepCopy(client, mail, sentAt)).catch(() => null);
       const messageId = messageIdOf(mail);
       const threadId = localId(threadKey({ id: '', messageId, references: mail.references }));
-      const id = standInId(messageId);
-      return sentCopy(mail, { id, accountId, threadId, folderId: localId(sentPath), sentAt });
+      const place = { id: standInId(messageId), accountId, threadId, folderId: localId(sentPath), sentAt };
+      const copy = stored ?? sentCopy(mail, place);
+      if (refusals.length > 0) await reportRefused(mail, refusals, copy);
+      return copy;
     },
 
     async fetchAttachment(messageId, { id: part }) {

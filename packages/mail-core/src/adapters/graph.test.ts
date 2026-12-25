@@ -359,6 +359,15 @@ it('starts over when Outlook has forgotten the bookmark', async () => {
   await expect(graph.adapter.sync(cursor)).rejects.toBeInstanceOf(SyncExpiredError);
 });
 
+it('goes on when a folder disappears before it was read', async () => {
+  const graph = fakeGraph();
+  graph.deliver('F-spam', message('late'));
+  graph.trouble(/F-rates\/messages\/delta/, () => refusal(404, 'ErrorItemNotFound'));
+  const { messages, cursor } = await syncAll(graph.adapter);
+  expect(messages.map(({ id }) => id)).toEqual(['ms-1/late']);
+  expect(cursor).not.toContain('F-rates');
+});
+
 const folder = (id: string, role: FolderRole): Folder => ({
   id: `ms-1/${id}`,
   accountId: 'ms-1',

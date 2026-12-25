@@ -317,6 +317,7 @@ export function createGraphAdapter(
     }
   }
 
+  /** Returns null when the folder is gone by now. */
   async function readFolder(folder: string, { links, since }: Cursor) {
     const start =
       `${API}/mailFolders/${segment(folder)}/messages/delta?$select=${FIELDS}` +
@@ -325,8 +326,11 @@ export function createGraphAdapter(
     const page = await get(link ?? start, DeltaSchema, DELTA_HEADERS).catch((error: unknown) => {
       const isExpired =
         error instanceof ProviderError && (error.status === 410 || /syncState|resync/i.test(error.reason));
-      throw isExpired && link ? new SyncExpiredError() : error;
+      if (isExpired && link) throw new SyncExpiredError();
+      if (isNotFound(error)) return null;
+      throw error;
     });
+    if (!page) return null;
 
     // A message can be listed several times. Later entries win, and may hold no more than what changed.
     const entries = new Map<string, (typeof page.value)[number]>();
@@ -450,7 +454,9 @@ export function createGraphAdapter(
       }
       // The inbox goes alone the first time, so that it appears as soon as possible.
       const batch = cursor.todo.slice(0, saved === null ? 1 : FOLDERS_AT_ONCE);
-      const pages = await Promise.all(batch.map((folder) => readFolder(folder, cursor)));
+      const read = await Promise.all(batch.map((folder) => readFolder(folder, cursor)));
+      // A folder that is gone is no longer asked for. The next round lists all folders again.
+      const pages = read.filter((page) => page !== null);
       const unfinished = pages.filter(({ next }) => next).map(({ folder }) => folder);
       const todo = [...unfinished, ...cursor.todo.slice(batch.length)];
       const links = { ...cursor.links };

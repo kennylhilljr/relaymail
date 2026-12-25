@@ -9,6 +9,34 @@ export const google = {
   servers: null,
 };
 
+const kim = { name: 'Kim Rivera', email: 'kim@example.com' };
+
+function message(accountId: string, id: string, folder: string, fields: object) {
+  return {
+    id: `${accountId}/${id}`,
+    accountId,
+    threadId: `${accountId}/${id}`,
+    folderId: `${accountId}/${folder}`,
+    labelIds: [],
+    from: kim,
+    replyTo: [],
+    to: [kim],
+    cc: [],
+    bcc: [],
+    subject: '',
+    text: '',
+    html: null,
+    sentAt: Date.now(),
+    read: true,
+    starred: false,
+    attachments: [],
+    messageId: null,
+    references: [],
+    bulk: false,
+    ...fields,
+  };
+}
+
 /** What a new account finds in its mailbox: one message, in a folder that sits in the inbox. */
 function firstPage(accountId: string) {
   const folder = (id: string, name: string, parentId: string | null, role: string) => ({
@@ -18,33 +46,22 @@ function firstPage(accountId: string) {
     parentId: parentId && `${accountId}/${parentId}`,
     role,
   });
-  const kim = { name: 'Kim Rivera', email: 'kim@example.com' };
   return {
-    folders: [folder('inbox', 'Inbox', null, 'inbox'), folder('trips', 'Trips', 'inbox', 'custom')],
+    folders: [
+      folder('inbox', 'Inbox', null, 'inbox'),
+      folder('trips', 'Trips', 'inbox', 'custom'),
+      folder('archive', 'Archive', null, 'archive'),
+      folder('sent', 'Sent', null, 'sent'),
+    ],
     labels: [],
     messages: [
-      {
-        id: `${accountId}/1`,
-        accountId,
-        threadId: `${accountId}/1`,
-        folderId: `${accountId}/inbox`,
-        labelIds: [],
+      message(accountId, '1', 'inbox', {
         from: { name: 'Noor Haddad', email: 'noor@example.com' },
-        replyTo: [],
-        to: [kim],
-        cc: [],
-        bcc: [],
         subject: 'Dinner on Friday?',
         text: 'Are you free at seven?',
-        html: null,
         sentAt: Date.now() - 60_000,
         read: false,
-        starred: false,
-        attachments: [],
-        messageId: null,
-        references: [],
-        bulk: false,
-      },
+      }),
     ],
     removed: [],
     edits: [],
@@ -62,6 +79,12 @@ export class FakeServer {
   isSignedOut = false;
   accounts: object[] = [];
   added: unknown = null;
+  /** Why the mail server refuses every change. */
+  refusal: string | null = null;
+  /** Sending a message takes until this is over. */
+  delivery: Promise<void> | null = null;
+  /** The subjects of the messages it was asked to send. */
+  sent: string[] = [];
 
   async answer(route: Route): Promise<void> {
     const request = route.request();
@@ -86,6 +109,18 @@ export class FakeServer {
     if (this.isSignedOut) {
       return json({ error: { code: 'sign-in-needed', message: 'Google no longer accepts this sign-in.' } });
     }
-    return json(firstPage(pathname.split('/')[3] ?? ''));
+    const [accountId = '', operation] = pathname.split('/').slice(3);
+    if (operation === 'apply') {
+      return json(
+        this.refusal ? { error: { code: 'change-rejected', message: this.refusal } } : { newIds: {} },
+      );
+    }
+    if (operation === 'send') {
+      const { subject } = (request.postDataJSON() as { message: { subject: string } }).message;
+      this.sent.push(subject);
+      await this.delivery;
+      return json({ message: message(accountId, `sent-${this.sent.length}`, 'sent', { subject }) });
+    }
+    return json(firstPage(accountId));
   }
 }
