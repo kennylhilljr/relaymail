@@ -145,7 +145,7 @@ export function MessageCard({ message, isOpen, onToggle }: MessageCardProps) {
         </div>
       </header>
       <div className="mt-4 select-text">
-        {html === null ? <TextBody text={text} /> : <HtmlBody message={message} html={html} />}
+        {html === null ? <TextBody message={message} /> : <HtmlBody message={message} html={html} />}
       </div>
       <Attachments message={message} />
     </article>

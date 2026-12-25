@@ -84,6 +84,13 @@ it('folds the history under a reply, but not a message that is nothing else', ()
   expect(clean('<div class="gmail_quote">Shall we?</div>').body).not.toContain('<summary>');
 });
 
+it('shows a forwarded message without a click', () => {
+  const html =
+    '<p>For you.</p><div class="gmail_quote">---------- Forwarded message ---------<p>Shall we?</p></div>';
+  const { body } = cleanMailHtml(html, { showRemote: false, inlineImages: new Map(), isForward: true });
+  expect(body).not.toContain('<summary>');
+});
+
 it('quotes a message without its styles, attached pictures and tracking pixels', () => {
   const pictures = '<img src="cid:logo@mail"><img src="https://track.example/open" width="1" height="1">';
   expect(quotableHtml(`<style>p{color:red}</style><p>Hi</p>${pictures}`)).toBe('<p>Hi</p>');

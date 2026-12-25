@@ -1,4 +1,4 @@
-import { displayName, type Message } from '@relaymail/mail-core';
+import { displayName, isForward, type Message } from '@relaymail/mail-core';
 import { useQuery } from '@tanstack/react-query';
 import { ImageOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -42,8 +42,10 @@ export function HtmlBody({ message, html }: { message: Message; html: string }) 
   const showRemote = isAllowed || (isTrusted && !isSpam);
   const inlineImages = useInlineImages(message);
   const mail = useMemo(
-    () => inlineImages && cleanMailHtml(html, { showRemote, inlineImages }),
-    [html, showRemote, inlineImages],
+    () =>
+      inlineImages &&
+      cleanMailHtml(html, { showRemote, inlineImages, isForward: isForward(message.subject) }),
+    [html, showRemote, inlineImages, message.subject],
   );
   const source = useMemo(
     () => mail && frameDocument(mail, { dark: isDark, showRemote }),

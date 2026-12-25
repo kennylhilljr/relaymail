@@ -37,6 +37,23 @@ describe('search', () => {
     expect((await find(input))[0]?.subject).toBe(subject);
   });
 
+  it.each([
+    [
+      'the last message of a long conversation',
+      [...Array<string>(30).fill('Plain talk. '.repeat(40)), 'To Reykjavik.'],
+    ],
+    [
+      'a forwarded message',
+      ['For you.\n\n---------- Forwarded message ---------\nFrom: Kate\nDate: Monday\n\nTo Reykjavik.'],
+    ],
+  ])('finds what is in %s', async (_what, texts) => {
+    const sample = mailbox.threads[0]![0]!;
+    const messages = texts.map((text, at) => ({ ...sample, id: String(at), sentAt: at, text }));
+    const small = new SearchIndex();
+    small.upsert([toSearchDoc(buildThread(messages, ''), messages)]);
+    expect(await small.search('reykjavik')).toHaveLength(1);
+  });
+
   it('combines operators with free text', async () => {
     const subjects = (await find('from:marcus has:attachment cutover')).map((thread) => thread.subject);
     expect(subjects).toEqual(['Carrier API cutover plan']);

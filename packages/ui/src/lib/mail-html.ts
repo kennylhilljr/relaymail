@@ -86,7 +86,7 @@ function foldQuote(body: HTMLElement): void {
 
 export function cleanMailHtml(
   source: string,
-  options: { showRemote: boolean; inlineImages: ReadonlyMap<string, string> },
+  options: { showRemote: boolean; inlineImages: ReadonlyMap<string, string>; isForward?: boolean },
 ): CleanMail {
   const html = isTangled(source) ? TANGLED_NOTICE + textOnly(source) : source;
   const root = DOMPurify.sanitize(html, { ...PURIFY, RETURN_DOM: true });
@@ -130,7 +130,7 @@ export function cleanMailHtml(
   const css = [...styles.map((style) => style.textContent ?? ''), body.outerHTML].join(' ');
   if (REMOTE_CSS.test(css)) hasRemote = true;
   const plain = root.querySelector(DESIGNED) === null && !body.matches(DESIGNED);
-  foldQuote(body);
+  if (!options.isForward) foldQuote(body);
   for (const style of styles) style.remove();
   return {
     styles: styles.map((style) => style.outerHTML).join(''),

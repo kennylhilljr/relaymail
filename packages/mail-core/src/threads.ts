@@ -13,6 +13,11 @@ export function baseSubject(subject: string): string {
   return subject.replace(/^(?:\s*(?:re|fwd?|aw|sv)\s*(?:\[\d+\])?:)+/i, '').trim();
 }
 
+/** Says whether a message passes on another one. What stands below it then is new to those who get it. */
+export function isForward(subject: string): boolean {
+  return /^\s*(?:fwd?|wg|tr|rv)\s*:/i.test(subject);
+}
+
 /**
  * The thread a message belongs to when the provider has no thread ids of its own (IMAP).
  * References lists the whole ancestry with the first message in front, so that id is shared by every reply.

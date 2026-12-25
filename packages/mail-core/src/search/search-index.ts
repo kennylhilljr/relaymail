@@ -1,6 +1,7 @@
 import MiniSearch, { type SearchOptions } from 'minisearch';
 import type { Message, Thread } from '../schemas';
 import { withoutQuotedReply } from '../text';
+import { byDate } from '../threads';
 
 export interface SearchDoc {
   id: string;
@@ -19,13 +20,26 @@ export interface SearchBackend {
   search(text: string): Promise<string[]>;
 }
 
-const BODY_LIMIT = 6000;
+/** Most characters of one conversation that are searched, about ten pages. The newest messages come first. */
+const BODY_LIMIT = 30_000;
 const MONTH = 30 * 86_400_000;
 /** With this many exact results there is no need to guess at typos. */
 const ENOUGH = 5;
 
 /** Allows one wrong letter in short words and two in longer ones, enough for "budgte". */
 const typos = (term: string) => (term.length >= 6 ? 2 : term.length >= 4 ? 1 : false);
+
+/**
+ * Leaves out the history below each message. The oldest message keeps it, because what came before the
+ * conversation, such as a message somebody forwarded, is nowhere else.
+ */
+function searchableText(messages: readonly Message[]): string {
+  return byDate(messages)
+    .map(({ text }, index) => (index === 0 ? text : withoutQuotedReply(text)))
+    .reverse()
+    .join('\n')
+    .slice(0, BODY_LIMIT);
+}
 
 export function toSearchDoc(thread: Thread, messages: readonly Message[]): SearchDoc {
   return {
@@ -34,10 +48,7 @@ export function toSearchDoc(thread: Thread, messages: readonly Message[]): Searc
     people: [...thread.participants, ...thread.recipients]
       .map(({ name, email }) => `${name} ${email}`)
       .join(' '),
-    body: messages
-      .map((message) => withoutQuotedReply(message.text))
-      .join('\n')
-      .slice(0, BODY_LIMIT),
+    body: searchableText(messages),
     files: thread.attachmentNames.join(' '),
     lastMessageAt: thread.lastMessageAt,
   };
