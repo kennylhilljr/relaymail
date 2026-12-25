@@ -9,5 +9,6 @@ export default defineConfig({
   // Keeps Rust compiler errors on screen during `tauri dev`.
   clearScreen: false,
   server: { port: 1420, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } },
-  build: { target: 'safari17.5' },
+  // One big file is fine, because it is part of the app. The limit is in kB.
+  build: { target: 'safari17.5', chunkSizeWarningLimit: 2000 },
 });
