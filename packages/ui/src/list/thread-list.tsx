@@ -66,9 +66,10 @@ export function ThreadList({ threads, label, place, wide }: ThreadListProps) {
       aria-multiselectable
       aria-activedescendant={activeId !== null && isActiveMounted ? rowId(activeId) : undefined}
       tabIndex={0}
-      className="min-h-0 flex-1 overflow-y-auto focus-visible:outline-offset-[-2px]"
+      className="isolate min-h-0 flex-1 overflow-y-auto focus-visible:outline-offset-[-2px]"
     >
-      <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>
+      {/* The rows are below the focus ring of the list, so that no row hides a part of it. */}
+      <div role="rowgroup" className="relative -z-10" style={{ height: virtualizer.getTotalSize() }}>
         {rows.map(({ index, start, size }) => {
           const thread = threads[index];
           return (
