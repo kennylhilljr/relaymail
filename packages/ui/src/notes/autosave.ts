@@ -8,6 +8,8 @@ export interface AutosaveState {
   status: SaveStatus;
   /** Why it wasn't saved. */
   error: string | null;
+  /** The note is being deleted or moved. Until that has worked or failed, its text stays as it is. */
+  isLeaving: boolean;
 }
 
 interface AutosaveOptions {
@@ -34,7 +36,7 @@ export class Autosave {
     this.#options = options;
     this.#base = stored;
     this.#saved = stored;
-    this.#state = { text: stored, status: 'saved', error: null };
+    this.#state = { text: stored, status: 'saved', error: null, isLeaving: false };
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -44,14 +46,15 @@ export class Autosave {
 
   getState = (): AutosaveState => this.#state;
 
-  #set(state: AutosaveState): void {
-    this.#state = state;
+  #set(patch: Partial<AutosaveState>): void {
+    this.#state = { ...this.#state, ...patch };
     for (const listener of this.#listeners) listener();
   }
 
   change(text: string): void {
-    const { status } = this.#state;
-    if (status === 'conflict') return this.#set({ ...this.#state, text });
+    const { status, isLeaving } = this.#state;
+    if (isLeaving) return;
+    if (status === 'conflict') return this.#set({ text });
     this.#set({ text, status: text === this.#saved ? 'saved' : 'unsaved', error: null });
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => void this.flush(), this.#options.delay ?? 800);
@@ -73,30 +76,27 @@ export class Autosave {
   }
 
   async #save(): Promise<void> {
-    while (this.#state.text !== this.#saved && this.#state.status !== 'conflict') {
+    while (this.#state.text !== this.#saved && this.#state.status !== 'conflict' && !this.#state.isLeaving) {
       const { text } = this.#state;
       try {
         this.#base = await this.#options.save(text, this.#base);
         this.#saved = text;
       } catch (error) {
         const status = error instanceof ChangeRejectedError ? 'conflict' : 'failed';
-        this.#set({
-          text: this.#state.text,
-          status,
-          error: error instanceof Error ? error.message : 'Something went wrong.',
-        });
-        if (!this.#isOpen) this.#options.onLost(this.#state.text);
+        this.#set({ status, error: error instanceof Error ? error.message : 'Something went wrong.' });
+        if (!this.#isOpen && !this.#state.isLeaving) this.#options.onLost(this.#state.text);
         return;
       }
       const isDone = this.#state.text === text;
-      this.#set({ text: this.#state.text, status: isDone ? 'saved' : 'unsaved', error: null });
+      this.#set({ status: isDone ? 'saved' : 'unsaved', error: null });
     }
   }
 
   /** Ends a conflict: this text takes the place of the other version. */
   keepMine(other: string): Promise<void> {
     this.#base = other;
-    this.#set({ ...this.#state, status: 'unsaved', error: null });
+    this.#saved = other;
+    this.#set({ status: this.#state.text === other ? 'saved' : 'unsaved', error: null });
     return this.flush();
   }
 
@@ -107,10 +107,19 @@ export class Autosave {
     this.#set({ text: other, status: 'saved', error: null });
   }
 
-  /** For a note that is being deleted. */
-  cancel(): void {
+  /**
+   * Deletes or moves the note. `work` gets the text on screen and returns whether it worked. Nothing is saved or
+   * typed in the meantime, or it would be lost with the note. If it fails, saving goes on.
+   */
+  async leave(work: (text: string) => Promise<boolean>): Promise<void> {
+    if (this.#state.isLeaving) return;
     clearTimeout(this.#timer);
-    this.#saved = this.#state.text;
+    this.#set({ isLeaving: true });
+    await this.#running;
+    if (await work(this.#state.text)) return;
+    this.#set({ isLeaving: false });
+    if (this.#isOpen) void this.flush();
+    else this.close();
   }
 
   open(): void {
@@ -120,8 +129,8 @@ export class Autosave {
   /** The editor goes away. What it still has to save is saved, or handed over. */
   close(): void {
     this.#isOpen = false;
-    const { text, status } = this.#state;
-    if (text === this.#saved) return;
+    const { text, status, isLeaving } = this.#state;
+    if (text === this.#saved || isLeaving) return;
     if (status === 'conflict') this.#options.onLost(text);
     else void this.flush();
   }

@@ -53,6 +53,18 @@ test('a conversation starts a note that leads back to it', async ({ app, page })
   await expect(app.subject).toHaveText(subject);
 });
 
+test('undo does not delete a note that was written in since', async ({ app, page }) => {
+  await app.thread('Offer for the support lead role').click();
+  await app.press('n');
+  await expect(page.getByText('Added to your notes')).toBeVisible();
+  await app.press('g', 'n');
+  await openNote(page).getByLabel('Note', { exact: true }).fill('A page of thoughts');
+  await expect(openNote(page).getByRole('status')).toHaveText('Saved');
+  await app.run('Undo');
+  await expect(page.getByText('The note stays, because you have written in it.')).toBeVisible();
+  await expect(listOf(page).getByRole('button', { name: /^Offer for the support lead/ })).toBeVisible();
+});
+
 test('notes of the iPhone can be read and changed, but not those that would lose something', async ({
   app,
   page,

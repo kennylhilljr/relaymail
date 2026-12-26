@@ -72,5 +72,8 @@ export function withStart(event: CalendarEvent, startsAt: number): CalendarEvent
 
 /** The same event some days later or earlier, at the same time of day. */
 export function byDays(event: CalendarEvent, days: number): CalendarEvent {
-  return { ...event, startsAt: addDays(event.startsAt, days), endsAt: addDays(event.endsAt, days) };
+  const startsAt = addDays(event.startsAt, days);
+  // When the clocks go forward, two times of day can become the same one. A short event keeps its length instead.
+  const endsAt = isLong(event) ? addDays(event.endsAt, days) : startsAt + (event.endsAt - event.startsAt);
+  return { ...event, startsAt, endsAt };
 }

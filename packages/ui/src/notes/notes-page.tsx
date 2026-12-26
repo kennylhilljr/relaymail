@@ -25,7 +25,7 @@ import { useNow } from '../lib/use-now';
 import { useIsNarrow } from '../state/layout';
 import { useSettings } from '../state/settings';
 import { useUi, type OpenNote } from '../state/ui';
-import { NoteEditor } from './note-editor';
+import { NoteEditor, type NoteTools } from './note-editor';
 
 const READ_ONLY = {
   locked: 'This note has a password, so it can only be opened in Notes.',
@@ -241,8 +241,9 @@ function LocalNote({ note }: { note: Note }) {
   return (
     <NoteEditor
       stored={note.text}
-      save={(text) => actions.saveNote(id, text)}
-      toolbar={(text, stopSaving) => (
+      save={(text, base) => actions.saveNote(id, text, base)}
+      readOther={() => actions.readNote(id)}
+      toolbar={({ leave, isEmpty, isLeaving }) => (
         <>
           {threadId !== null && (
             <Button size="sm" variant="ghost" onClick={() => actions.reveal(threadId)}>
@@ -253,8 +254,8 @@ function LocalNote({ note }: { note: Note }) {
             <Button
               size="sm"
               variant="ghost"
-              disabled={text.trim() === ''}
-              onClick={() => void actions.moveToNotes({ ...note, text }, stopSaving)}
+              disabled={isEmpty || isLeaving}
+              onClick={() => leave((text) => actions.moveToNotes({ ...note, text }))}
             >
               <Smartphone aria-hidden /> Move to Apple Notes
             </Button>
@@ -262,10 +263,8 @@ function LocalNote({ note }: { note: Note }) {
           <IconButton
             size="icon-sm"
             label="Delete note"
-            onClick={() => {
-              stopSaving();
-              void actions.removeNote({ ...note, text });
-            }}
+            disabled={isLeaving}
+            onClick={() => leave((text) => actions.removeNote({ ...note, text }))}
           >
             <Trash2 />
           </IconButton>
@@ -279,7 +278,8 @@ function LocalNote({ note }: { note: Note }) {
 function NoteFromApple({ id }: { id: string }) {
   const { actions } = useRuntime();
   const { data: note, error } = useAppleNote(id);
-  const buttons = (stopSaving?: () => void) => (
+  const remove = () => actions.removeFromNotes(id);
+  const buttons = (tools?: NoteTools) => (
     <>
       <Button size="sm" variant="ghost" onClick={() => void actions.showInNotes(id)}>
         <ExternalLink aria-hidden /> Open in Notes
@@ -287,7 +287,8 @@ function NoteFromApple({ id }: { id: string }) {
       <IconButton
         size="icon-sm"
         label="Delete note"
-        onClick={() => void actions.removeFromNotes(id, stopSaving)}
+        disabled={tools?.isLeaving}
+        onClick={() => (tools ? tools.leave(remove) : void remove())}
       >
         <Trash2 />
       </IconButton>
@@ -300,7 +301,7 @@ function NoteFromApple({ id }: { id: string }) {
         stored={note.text}
         save={(text, base) => actions.saveInNotes(id, text, base)}
         readOther={async () => (await actions.readFromNotes(id)).text}
-        toolbar={(_text, stopSaving) => buttons(stopSaving)}
+        toolbar={buttons}
       />
     );
   }

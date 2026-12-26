@@ -1,4 +1,4 @@
-import { displayName, newId, type Note } from '@relaymail/mail-core';
+import { ChangeRejectedError, displayName, newId, type Note } from '@relaymail/mail-core';
 import type { AppleNoteText } from '@relaymail/platform';
 import { toast } from 'sonner';
 import { formatFull } from '../lib/format';
@@ -54,13 +54,36 @@ export function createNoteActions({ engine, platform, queries }: Services, { go 
     void queries.invalidateQueries({ queryKey: appleNotesQuery(platform).queryKey });
   }
 
-  /** Runs something with the Notes app that the user is waiting for. */
-  async function attempt(work: () => Promise<unknown>): Promise<void> {
+  /** Runs something that the user is waiting for, and says whether it worked. */
+  async function attempt(work: () => Promise<unknown>): Promise<boolean> {
     try {
       await work();
+      return true;
     } catch (error) {
       toast.error('That did not work', { description: reasonOf(error) });
+      return false;
     }
+  }
+
+  /** By now the user may have opened another note, and that stays open. */
+  function closeNote(id: string): void {
+    if (useUi.getState().openNote?.id === id) openNote(null);
+  }
+
+  /** Takes back a note that was started from a conversation, unless the user has written in it. */
+  async function takeBack({ place, id }: OpenNote, text: string): Promise<void> {
+    closeNote(id);
+    let isUntouched = true;
+    if (place === 'here') {
+      await engine.change('notes', id, (now) => {
+        isUntouched = now.text === text;
+        return isUntouched ? null : now;
+      });
+    } else {
+      isUntouched = (await platform.notes.read(id)).text === text;
+      if (isUntouched) await removeFromNotes(id);
+    }
+    if (!isUntouched) toast('The note stays, because you have written in it.');
   }
 
   let creating: Promise<void> | null = null;
@@ -90,26 +113,39 @@ export function createNoteActions({ engine, platform, queries }: Services, { go 
       const subject = engine.thread(threadId)?.subject;
       if (!last || subject === undefined) return;
       const text = `${subject || 'No subject'}\nFrom ${displayName(last.from)}, ${formatFull(last.sentAt)}\n`;
-      const { place, id } = await create(text, threadId);
-      openNote({ place, id });
-      offerUndo(place === 'apple' ? 'Added to Apple Notes' : 'Added to your notes', async () => {
-        if (useUi.getState().openNote?.id === id) openNote(null);
-        await (place === 'apple' ? attempt(() => removeFromNotes(id)) : engine.remove('notes', [id]));
-      });
+      const note = await create(text, threadId);
+      // Notes may have tidied the text up.
+      const stored =
+        note.place === 'here' ? text : queries.getQueryData(appleNoteQuery(platform, note.id).queryKey)?.text;
+      openNote(note);
+      offerUndo(note.place === 'apple' ? 'Added to Apple Notes' : 'Added to your notes', () =>
+        attempt(() => takeBack(note, stored ?? text)),
+      );
     },
 
-    /** Returns the text as it is stored. A note that was deleted in the meantime doesn't come back. */
-    async saveNote(id: string, text: string): Promise<string> {
-      const note = await engine.store.notes.get(id);
-      if (note) await engine.save('notes', [{ ...note, text, updatedAt: Date.now() }]);
+    /** Saves a text that was made from `base`, unless the note says something else by now. */
+    async saveNote(id: string, text: string, base: string): Promise<string> {
+      const before = await engine.change('notes', id, (now) =>
+        now.text === base ? { ...now, text, updatedAt: Date.now() } : now,
+      );
+      if (!before) throw new Error('The note was deleted in another window.');
+      if (before.text !== base && before.text !== text)
+        throw new ChangeRejectedError('This note was changed in another window.');
       return text;
     },
 
-    async removeNote(note: Note) {
-      openNote(null);
-      await engine.remove('notes', [note.id]);
-      if (note.text.trim() !== '') offerUndo('Note deleted', () => engine.save('notes', [note]));
+    async readNote(id: string): Promise<string> {
+      const note = await engine.store.notes.get(id);
+      if (!note) throw new Error('The note was deleted in another window.');
+      return note.text;
     },
+
+    removeNote: (note: Note) =>
+      attempt(async () => {
+        await engine.remove('notes', [note.id]);
+        closeNote(note.id);
+        if (note.text.trim() !== '') offerUndo('Note deleted', () => engine.save('notes', [note]));
+      }),
 
     /** Something that was typed into a note and could not be saved there. */
     async rescueNote(text: string) {
@@ -142,21 +178,18 @@ export function createNoteActions({ engine, platform, queries }: Services, { go 
 
     showInNotes: (id: string) => attempt(() => platform.notes.show(id)),
 
-    /** `stopSaving` keeps the editor from saving the note once more when it closes. */
-    removeFromNotes: (id: string, stopSaving?: () => void) =>
+    removeFromNotes: (id: string) =>
       attempt(async () => {
         await removeFromNotes(id);
-        stopSaving?.();
-        openNote(null);
+        closeNote(id);
         toast('Moved to Recently Deleted in Apple Notes');
       }),
 
-    moveToNotes: (note: Note, stopSaving: () => void) =>
+    moveToNotes: (note: Note) =>
       attempt(async () => {
         const moved = await createInNotes(note.text);
-        stopSaving();
         await engine.remove('notes', [note.id]);
-        openNote(moved);
+        if (useUi.getState().openNote?.id === note.id) openNote(moved);
         toast('Moved to Apple Notes');
       }),
   };

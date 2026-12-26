@@ -62,7 +62,7 @@ it('stops at a conflict until the user has chosen', async () => {
   await vi.runAllTimersAsync();
   note.change('Mine too');
   await vi.runAllTimersAsync();
-  expect(note.getState()).toEqual({ text: 'Mine too', status: 'conflict', error: 'Changed.' });
+  expect(note.getState()).toMatchObject({ text: 'Mine too', status: 'conflict', error: 'Changed.' });
   expect(save).toHaveBeenCalledTimes(1);
   await note.keepMine('Theirs');
   expect(save.mock.calls[1]).toEqual(['Mine too', 'Theirs']);
@@ -78,9 +78,40 @@ it('hands over what can no longer be saved, and nothing of a deleted note', asyn
 
   const deleted = open();
   deleted.change('Gone');
-  deleted.cancel();
+  await deleted.leave(() => Promise.resolve(true));
   deleted.close();
   await vi.runAllTimersAsync();
   expect(save).toHaveBeenCalledTimes(1);
   expect(onLost).toHaveBeenCalledTimes(1);
+});
+
+it('takes the last words along when a note moves, and goes on saving when that fails', async () => {
+  let finish = (_hasWorked: boolean) => {};
+  const work = vi.fn((_text: string) => new Promise<boolean>((resolve) => (finish = resolve)));
+  const note = open();
+  note.change('One two');
+  const moving = note.leave(work);
+  void note.leave(work);
+  await vi.runAllTimersAsync();
+  // Whatever arrived now would be lost with the note.
+  note.change('One two three');
+  expect(work.mock.calls).toEqual([['One two']]);
+  expect(note.getState()).toMatchObject({ text: 'One two', isLeaving: true });
+  expect(save).not.toHaveBeenCalled();
+  finish(false);
+  await moving;
+  await vi.runAllTimersAsync();
+  expect(save.mock.calls).toEqual([['One two', 'One']]);
+  expect(note.getState()).toMatchObject({ status: 'saved', isLeaving: false });
+});
+
+it('puts the user’s text back over the other version, also when it is the one they started with', async () => {
+  save.mockRejectedValueOnce(new ChangeRejectedError('Changed.'));
+  const note = open();
+  note.change('Mine');
+  await vi.runAllTimersAsync();
+  note.change('One');
+  await note.keepMine('Theirs');
+  expect(save.mock.calls[1]).toEqual(['One', 'Theirs']);
+  expect(note.getState().status).toBe('saved');
 });

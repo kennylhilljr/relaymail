@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { useRuntime } from '../app/runtime-context';
 import { Button } from '../components/ui/button';
 import { Autosave, type SaveStatus } from './autosave';
@@ -10,14 +11,21 @@ const STATUS: Record<SaveStatus, string> = {
   conflict: 'Not saved',
 };
 
+export interface NoteTools {
+  /** Deletes or moves the note. `work` gets the text on screen, and returns whether it worked. */
+  leave: (work: (text: string) => Promise<boolean>) => void;
+  isEmpty: boolean;
+  isLeaving: boolean;
+}
+
 interface NoteEditorProps {
   /** The text as it is stored. */
   stored: string;
   save: (text: string, base: string) => Promise<string>;
   /** Reads the note again after somebody else changed it. */
-  readOther?: () => Promise<string>;
-  /** The buttons above the text. They get the text on screen, and a function that saves it no longer. */
-  toolbar: (text: string, stopSaving: () => void) => ReactNode;
+  readOther: () => Promise<string>;
+  /** The buttons above the text. */
+  toolbar: (tools: NoteTools) => ReactNode;
 }
 
 /** A title and lines of text that save themselves. Give it the note's id as its React key. */
@@ -26,7 +34,7 @@ export function NoteEditor({ stored, save, readOther, toolbar }: NoteEditorProps
   const [autosave] = useState(
     () => new Autosave(stored, { save, onLost: (text) => void actions.rescueNote(text) }),
   );
-  const { text, status, error } = useSyncExternalStore(autosave.subscribe, autosave.getState);
+  const { text, status, error, isLeaving } = useSyncExternalStore(autosave.subscribe, autosave.getState);
   const body = useRef<HTMLTextAreaElement>(null);
   useEffect(() => autosave.receive(stored), [autosave, stored]);
   useEffect(() => {
@@ -46,7 +54,12 @@ export function NoteEditor({ stored, save, readOther, toolbar }: NoteEditorProps
   const rest = lines.join('\n');
   const change = (nextTitle: string, nextRest: string) =>
     autosave.change(nextRest === '' && lines.length === 0 ? nextTitle : `${nextTitle}\n${nextRest}`);
-  const choose = (use: (other: string) => unknown) => () => void readOther?.().then(use, () => undefined);
+  const choose = (use: (other: string) => unknown) => () =>
+    void readOther().then(use, (reason: unknown) =>
+      toast.error('The other version can’t be read', {
+        description: reason instanceof Error ? reason.message : undefined,
+      }),
+    );
 
   return (
     <>
@@ -54,7 +67,7 @@ export function NoteEditor({ stored, save, readOther, toolbar }: NoteEditorProps
         <span role="status" className="mr-auto pl-1.5 text-xs text-muted-foreground">
           {STATUS[status]}
         </span>
-        {toolbar(text, () => autosave.cancel())}
+        {toolbar({ leave: (work) => void autosave.leave(work), isEmpty: text.trim() === '', isLeaving })}
       </div>
       {error !== null && (
         <div role="alert" className="flex flex-wrap items-center gap-2 border-b bg-muted px-4 py-2">
@@ -79,6 +92,7 @@ export function NoteEditor({ stored, save, readOther, toolbar }: NoteEditorProps
         <input
           aria-label="Title"
           placeholder="Title"
+          readOnly={isLeaving}
           autoFocus={stored === '' || stored === 'New note'}
           onFocus={({ target }) => {
             if (target.value === 'New note') target.select();
@@ -96,6 +110,7 @@ export function NoteEditor({ stored, save, readOther, toolbar }: NoteEditorProps
           ref={body}
           aria-label="Note"
           placeholder="Write something"
+          readOnly={isLeaving}
           value={rest}
           onChange={({ target }) => change(title, target.value)}
           className="mt-2 min-h-0 flex-1 resize-none bg-transparent pb-6 text-sm leading-6 outline-none placeholder:text-muted-foreground"

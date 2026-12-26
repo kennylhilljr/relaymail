@@ -59,8 +59,10 @@ export interface UiState {
   assistantOpen: boolean;
   /** The day shown in the plan panel and the calendar. Null means today, also after midnight. */
   planDay: number | null;
-  /** The event open in the event form, saved or new. */
+  /** The event open in the event form, saved or new, with what has been typed so far. */
   editedEvent: CalendarEvent | null;
+  /** The same event as it was when the form opened. */
+  eventBefore: CalendarEvent | null;
   openNote: OpenNote | null;
   undo: (() => Promise<void>) | null;
 }
@@ -101,6 +103,7 @@ export const useUi = create<UiState>()(() => ({
   assistantOpen: false,
   planDay: null,
   editedEvent: null,
+  eventBefore: null,
   openNote: null,
   undo: null,
 }));

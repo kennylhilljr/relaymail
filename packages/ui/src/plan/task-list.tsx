@@ -43,6 +43,12 @@ function DueDate({ task, onChange }: { task: Task; onChange: (dueAt: number | nu
 function TaskRow({ task }: { task: Task }) {
   const { actions } = useRuntime();
   const [title, setTitle] = useState(task.title);
+  const [savedTitle, setSavedTitle] = useState(task.title);
+  // It was renamed in another tab. What is being typed here stays.
+  if (savedTitle !== task.title) {
+    setSavedTitle(task.title);
+    if (title === savedTitle) setTitle(task.title);
+  }
   const { threadId } = task;
   const save = (patch: Partial<Task>) => void actions.saveTask({ ...task, ...patch });
   const saveTitle = () => {

@@ -1,5 +1,5 @@
 import type { CalendarEvent } from '@relaymail/mail-core';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { byDays, placeBlocks, withEnd, withStart } from './blocks';
 import { daysInView, stepDay } from './days';
 
@@ -48,6 +48,14 @@ it('moves in quarters of an hour, and never ends an event before it has begun', 
   expect(withStart(call, at(14, 11, 8))).toMatchObject({ startsAt: at(14, 11, 15), endsAt: at(14, 12) });
   expect(withEnd(call, at(14, 8)).endsAt).toBe(at(14, 9, 15));
   expect(byDays(call, 3)).toMatchObject({ startsAt: at(17, 9), endsAt: at(17, 9, 45) });
+});
+
+it('keeps the length of an event that moves to the night the clocks go forward', () => {
+  vi.stubEnv('TZ', 'America/New_York');
+  const march = (day: number, hour: number, minute = 0) => new Date(2027, 2, day, hour, minute).getTime();
+  const moved = byDays(event('backup', march(13, 2, 30), march(13, 3)), 1);
+  expect(moved.endsAt - moved.startsAt).toBe(30 * 60_000);
+  vi.unstubAllEnvs();
 });
 
 it('goes from the last of January to the last of February', () => {

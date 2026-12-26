@@ -1,6 +1,6 @@
 import type { CalendarEvent } from '@relaymail/mail-core';
 import { Mail } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import type { FormEvent } from 'react';
 import { useCollection } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { Field } from '../components/field';
@@ -10,18 +10,11 @@ import { Switch } from '../components/ui/switch';
 import { addDays, daysBetween, startOfDay, toInputTime } from '../lib/format';
 
 /** Give it the event's id as its React key. */
-export function EventForm({ initial }: { initial: CalendarEvent }) {
+export function EventForm({ event }: { event: CalendarEvent }) {
   const { actions } = useRuntime();
-  const isSaved = useCollection('events').some(({ id }) => id === initial.id);
-  const [event, setEvent] = useState(initial);
-  const [placed, setPlaced] = useState(initial);
-  // It was dragged in the calendar. What has been typed so far stays.
-  if (placed !== initial) {
-    setPlaced(initial);
-    setEvent({ ...event, startsAt: initial.startsAt, endsAt: initial.endsAt, allDay: initial.allDay });
-  }
+  const isSaved = useCollection('events').some(({ id }) => id === event.id);
   const { title, startsAt, endsAt, allDay, location, notes, threadId } = event;
-  const change = (patch: Partial<CalendarEvent>) => setEvent({ ...event, ...patch });
+  const change = (patch: Partial<CalendarEvent>) => actions.changeEditedEvent(patch);
 
   // An all-day event ends at midnight after its last day. People expect to see the last day itself.
   const lastMoment = Math.max(startsAt, endsAt - 1);
@@ -52,7 +45,7 @@ export function EventForm({ initial }: { initial: CalendarEvent }) {
   const endsTooEarly = endsAt <= startsAt;
   const save = (submit: FormEvent) => {
     submit.preventDefault();
-    if (title.trim() && !endsTooEarly) void actions.saveEvent({ ...event, title: title.trim() });
+    if (title.trim() && !endsTooEarly) void actions.saveEvent();
   };
   return (
     <form className="space-y-3 p-4" onSubmit={save} aria-label={isSaved ? 'Edit event' : 'New event'}>
@@ -96,11 +89,11 @@ export function EventForm({ initial }: { initial: CalendarEvent }) {
         <Button type="submit" disabled={title.trim() === '' || endsTooEarly}>
           Save
         </Button>
-        <Button variant="outline" onClick={() => actions.editEvent(null)}>
+        <Button variant="outline" onClick={actions.closeEvent}>
           Cancel
         </Button>
         {isSaved && (
-          <Button variant="destructive" className="ml-auto" onClick={() => void actions.removeEvent(initial)}>
+          <Button variant="destructive" className="ml-auto" onClick={() => void actions.removeEvent(event)}>
             Delete
           </Button>
         )}

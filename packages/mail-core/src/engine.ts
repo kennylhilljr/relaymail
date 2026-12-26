@@ -352,6 +352,18 @@ export class MailEngine {
     this.#emit([name]);
   }
 
+  /** Edits one item in a single step, so that nothing another tab saves is lost. Returns it as it was before. */
+  async change<Name extends 'tasks' | 'events' | 'notes'>(
+    name: Name,
+    id: string,
+    edit: (item: StoredTypes[Name]) => StoredTypes[Name] | null,
+  ): Promise<StoredTypes[Name] | undefined> {
+    const collections: Collections = this.store;
+    const before = await collections[name].change(id, edit);
+    this.#emit([name]);
+    return before;
+  }
+
   #saveAccounts(accounts: readonly Account[]): Promise<void> {
     return this.#exclusive(async () => {
       // An account that comes back must not run into its own removal.

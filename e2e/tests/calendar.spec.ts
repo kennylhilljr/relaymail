@@ -107,6 +107,34 @@ test('dragging the event that is open in the form keeps what was typed', async (
   await expect(form.getByLabel('Title')).toHaveValue('Review with Sam');
 });
 
+test('text in the form comes back when another event was opened by mistake', async ({ app, page }) => {
+  const calendar = await openNextMonth(app, page);
+  await fifteenth(calendar).click({ position: { x: 10, y: 60 } });
+  const title = page.getByRole('form', { name: 'New event' }).getByLabel('Title');
+  await title.fill('Half an idea');
+  await calendar.locator('[data-date$="-18"]').click({ position: { x: 10, y: 60 } });
+  await expect(title).toHaveValue('');
+  await expect(page.getByText('“Half an idea” was not saved')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(title).toHaveValue('Half an idea');
+  await expect(page.getByLabel('Starts')).toHaveValue(/-15T09:00$/);
+});
+
+test('taking back a drag leaves everything else that was changed since', async ({ app, page }) => {
+  const calendar = await openNextMonth(app, page);
+  await fifteenth(calendar).click({ position: { x: 10, y: 60 } });
+  await addEvent(page, 'Review');
+  const target = calendar.locator('[data-date$="-18"]');
+  await drag(page, calendar.getByRole('button', { name: /^Review/ }), await middleOf(target));
+  await target.getByRole('button', { name: /^Review/ }).click();
+  const form = page.getByRole('form', { name: 'Edit event' });
+  await form.getByLabel('Title').fill('Review with Sam');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toHaveCount(0);
+  await app.press('z');
+  await expect(fifteenth(calendar).getByRole('button', { name: /^Review with Sam/ })).toBeVisible();
+});
+
 test('a week has whole days above its hours, and the view is remembered', async ({ app, page }) => {
   const calendar = await openNextMonth(app, page);
   await fifteenth(calendar).click({ position: { x: 10, y: 60 } });

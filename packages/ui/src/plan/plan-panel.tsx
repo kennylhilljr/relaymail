@@ -83,7 +83,7 @@ function Agenda({ day, events }: { day: number; events: readonly CalendarEvent[]
         <li key={event.id}>
           <button
             type="button"
-            onClick={() => actions.editEvent(event)}
+            onClick={() => actions.openEvent(event)}
             className="flex w-full gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-muted"
           >
             <span aria-hidden className="w-0.5 shrink-0 self-stretch rounded-full bg-primary" />
@@ -116,7 +116,7 @@ export function PlanPanel({ className }: { className?: string }) {
       className={cn('flex h-full w-72 shrink-0 flex-col overflow-y-auto border-l bg-background', className)}
     >
       {editedEvent ? (
-        <EventForm key={editedEvent.id} initial={editedEvent} />
+        <EventForm key={editedEvent.id} event={editedEvent} />
       ) : (
         <>
           <div className="border-b px-3 pt-3 pb-2">
