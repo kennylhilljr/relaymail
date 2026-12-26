@@ -52,6 +52,49 @@ test('a summary can be read while it is written, and a click makes a task of it'
   expect(server.sentToCloud).toEqual([]);
 });
 
+test('an answer can be stopped, and what a text has so far stays', async ({ app, page, ollama }) => {
+  ollama.pause = 100;
+  await openBudget(app);
+  await app.press('i');
+  const summary = cardOf(app, 'Summary');
+  await expect(summary.getByText(/^It is about/)).toBeVisible();
+  await summary.getByRole('button', { name: 'Stop' }).click();
+  await expect(summary).toHaveCount(0);
+  await expect.poll(() => ollama.stopped).toBe(1);
+
+  ollama.reply = () => 'One sentence after the other. '.repeat(20);
+  await app.press('c');
+  await app.composer.getByRole('button', { name: 'Write with AI' }).click();
+  const bar = app.composer.getByRole('region', { name: 'Write with AI' });
+  await expect(bar).toBeVisible();
+  await page.keyboard.type('thank Priya');
+  await bar.getByRole('button', { name: 'Write', exact: true }).click();
+  const written = app.composer.getByRole('region', { name: 'Suggested text' });
+  await expect(written).toContainText('One sentence');
+  await bar.getByRole('button', { name: 'Stop' }).click();
+  await expect(written).toHaveAttribute('aria-busy', 'false');
+  await expect(written).toContainText('One sentence');
+  await expect(bar.getByRole('button', { name: 'Use this text' })).toBeEnabled();
+  await expect.poll(() => ollama.stopped).toBe(2);
+});
+
+test('a conversation with a summary can be left and opened again', async ({ app }) => {
+  await openBudget(app);
+  await app.press('i');
+  const summary = cardOf(app, 'Summary');
+  await expect(summary).toContainText('Nobody has answered yet.');
+  await app.press('j');
+  await expect(app.subject).not.toHaveText(BUDGET);
+  // This time the summary is there before the mail is.
+  await app.press('k');
+  await expect(app.subject).toHaveText(BUDGET);
+  await expect
+    .poll(() => summary.evaluate((card) => card.checkVisibility({ opacityProperty: true })))
+    .toBe(true);
+  await app.press('j');
+  await expect(app.subject).not.toHaveText(BUDGET);
+});
+
 test('a suggested reply opens in the composer, and only the user sends it', async ({ app, server }) => {
   server.accounts = [google];
   await app.open();

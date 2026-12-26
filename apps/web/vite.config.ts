@@ -71,8 +71,8 @@ const { RELAYMAIL_API_PORT } = loadEnv(
 export default defineConfig({
   plugins: [react(), tailwindcss(), csp, offlineCopy],
   build: {
-    // The first versions with light-dark(), which the theme is built on.
-    target: ['chrome123', 'edge123', 'firefox120', 'safari17.5'],
+    // The first versions with light-dark(), which the theme is built on, and AbortSignal.any(), which the AI SDK uses.
+    target: ['chrome123', 'edge123', 'firefox124', 'safari17.5'],
     // One big file is fine, because it comes from this computer and is cached. In kB.
     chunkSizeWarningLimit: 2000,
   },

@@ -54,13 +54,19 @@ const BodySchema = z
 const ollamaFetch =
   (host: AiHost): typeof fetch =>
   async (input, init) => {
+    const signal = init?.signal ?? undefined;
     const body = { ...BodySchema.parse(init?.body), truncate: false, shift: false };
-    const response = await callOllama(host, new Request(input).url, body, init?.signal ?? undefined);
+    const response = await callOllama(host, new Request(input).url, body, signal);
     const lines = readLines(response);
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async pull(controller) {
-        const { done, value } = await lines.next();
+        const { done, value } = await lines.next().catch((error: unknown) => {
+          // An answer that was stopped ends here. If it failed instead, the package would leave an error that nobody
+          // handles, because it cancels the stream without waiting for the result.
+          if (signal?.aborted) return { done: true, value: undefined } as const;
+          throw error;
+        });
         if (done) controller.close();
         else controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`));
       },

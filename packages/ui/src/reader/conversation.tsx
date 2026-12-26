@@ -176,7 +176,11 @@ export function Conversation({ thread, showBack }: ConversationProps) {
     if (!body || !isShown) return;
     // An answer or a summary can be started from the list, and then it has to be on screen.
     const started = body.querySelector('[data-composer]') ?? body.querySelector('[data-ai-card]');
-    if (started) return started.scrollIntoView({ block: 'nearest' });
+    if (started) {
+      // Newer browsers return a promise from this. React would take it for the cleanup of the effect and call it.
+      started.scrollIntoView({ block: 'nearest' });
+      return;
+    }
     // Skips the messages that are folded. Without any, the subject is the place to start.
     const first = body.querySelector<HTMLElement>('article[data-open]');
     if (first?.previousElementSibling?.matches('article')) body.scrollTop = first.offsetTop;

@@ -6,6 +6,8 @@ import { FakeOllama } from '@relaymail/ai-core/testing';
 
 /** A fake Ollama with a port of its own. The page gets its answers piece by piece, as it would from the real one. */
 export class OllamaServer extends FakeOllama {
+  /** How many answers were given up by whoever had asked, before they were complete. */
+  stopped = 0;
   private server: Server | null = null;
   private port = 0;
 
@@ -40,7 +42,6 @@ export class OllamaServer extends FakeOllama {
     const answer = await this.handle(new Request(this.url + (request.url ?? '/'), options));
     response.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? '' });
     const reader = answer.body?.getReader();
-    // Whoever stops an answer closes the connection.
     for (
       let part = await reader?.read();
       part && !part.done && !response.destroyed;
@@ -48,6 +49,8 @@ export class OllamaServer extends FakeOllama {
     ) {
       response.write(part.value);
     }
+    // Whoever stops an answer closes the connection.
+    if (response.destroyed) this.stopped += 1;
     response.end();
   }
 }
