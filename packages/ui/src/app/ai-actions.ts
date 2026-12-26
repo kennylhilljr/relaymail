@@ -291,6 +291,23 @@ export function createAiActions(
         return writeDraft(askerOf(draft.accountId), await mailBefore(draft), notes, style);
       }),
 
+    /**
+     * Whether everybody who gets the draft now has seen the mail that its suggested text draws on. Somebody may have
+     * been added since it was written.
+     */
+    async mayUseText(draftId: string): Promise<boolean> {
+      const draft = composedDraft(draftId);
+      if (!draft) return false;
+      const used = useWriting.getState()[draftId]?.prompt?.messages ?? [];
+      if (used.length === 0) return true;
+      const allowed = new Set((await mailBefore(draft)).map(({ id }) => id));
+      if (used.every(({ id }) => allowed.has(id))) return true;
+      toast.error('Somebody was added who has not seen all the mail behind this text', {
+        description: 'Write it again, and it only draws on mail that everybody has seen.',
+      });
+      return false;
+    },
+
     /** Without a length, the text stays about as long as it is. */
     rewriteDraft: (draftId: string, style: { tone: Tone; length: Length | null }) =>
       run(useWriting, draftId, 'rewrite', () => {

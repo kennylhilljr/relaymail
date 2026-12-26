@@ -90,6 +90,12 @@ export function createServerAiHost({ request, fetch, storage }: AiServerConnecti
       storage.setItem(COPY, textOf(policy, true));
   }
 
+  /** Undefined while the server is away. Its policy is null until a page has set one. */
+  async function askServer() {
+    const answer = await call('policy', 'GET').catch(() => null);
+    return SavedPolicySchema.safeParse(answer).data;
+  }
+
   async function throughServer(provider: AiProviderId, url: string, init: RequestInit) {
     const wanted: PageRequest = {
       provider,
@@ -143,8 +149,7 @@ export function createServerAiHost({ request, fetch, storage }: AiServerConnecti
 
     getPolicy: () =>
       inTurn(async () => {
-        const answer = await call('policy', 'GET').catch(() => null);
-        const saved = SavedPolicySchema.safeParse(answer).data;
+        const saved = await askServer();
         const own = readCopy();
         // A change that waits for its turn is newer than this answer.
         if (!saved || waiting > 0) return own.policy;
@@ -161,11 +166,20 @@ export function createServerAiHost({ request, fetch, storage }: AiServerConnecti
       }),
 
     async setPolicy(patch) {
-      const policy = HostPolicySchema.parse({ ...readCopy().policy, ...patch });
+      const before = readCopy();
+      const wanted = HostPolicySchema.parse({ ...before.policy, ...patch });
       // From now on it counts here, whatever becomes of the server.
-      storage.setItem(COPY, textOf(policy, false));
+      storage.setItem(COPY, textOf(wanted, false));
       waiting += 1;
-      await inTurn(() => tellServer(policy));
+      const policy = await inTurn(async () => {
+        const theirs = (await askServer())?.policy;
+        // Another browser may have changed the rest. Without that, this one would switch its Local-Only Mode off.
+        const rest = before.isSent ? theirs : theirs?.localOnly && { localOnly: true };
+        const merged = HostPolicySchema.parse({ ...wanted, ...rest, ...patch });
+        if (storage.getItem(COPY) === textOf(wanted, false)) storage.setItem(COPY, textOf(merged, false));
+        await tellServer(merged);
+        return merged;
+      });
       waiting -= 1;
       return policy;
     },

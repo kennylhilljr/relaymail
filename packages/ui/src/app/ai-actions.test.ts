@@ -384,4 +384,12 @@ it('writes an answer from notes with the mail that its recipients have seen', as
   expect(prompt).toContain('Notes:\n- yes\n- at one');
   expect(prompt).toContain('subject="Noodles tomorrow?"');
   expect(useWriting.getState()[draft.id]).toMatchObject({ isRunning: false, error: null });
+
+  // Somebody who is added afterwards has not seen that mail.
+  expect(await actions.mayUseText(draft.id)).toBe(true);
+  const cc = [{ name: 'Bob', email: 'bob@example.net' }];
+  useUi.setState(({ composers }) => ({
+    composers: composers.map((open) => ({ ...open, draft: { ...open.draft, cc } })),
+  }));
+  expect(await actions.mayUseText(draft.id)).toBe(false);
 });

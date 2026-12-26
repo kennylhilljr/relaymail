@@ -121,7 +121,8 @@ export function WritingBar({ draft, signature, editor, onClose }: WritingBarProp
     discard();
     onClose();
   };
-  const take = (written: string) => {
+  const take = async (written: string) => {
+    if (!(await actions.mayUseText(draft.id)) || editor.isDestroyed) return;
     close();
     editor
       .chain()
@@ -208,7 +209,7 @@ export function WritingBar({ draft, signature, editor, onClose }: WritingBarProp
           <Button
             size="sm"
             disabled={job.isRunning || written === null}
-            onClick={() => written !== null && take(written)}
+            onClick={() => written !== null && void take(written)}
           >
             Use this text
           </Button>

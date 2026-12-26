@@ -236,6 +236,18 @@ it('keeps the policy in both places, and Local-Only Mode on when they differ', a
   expect(await host.getPolicy()).toMatchObject({ localOnly: true });
 });
 
+it('leaves Local-Only Mode on when another browser changes something else', async () => {
+  const { host, stored, vault } = setup();
+  await host.setPolicy({ localOnly: false });
+  const before = new Map(stored);
+  await host.setPolicy({ localOnly: true });
+  // The other browser has not heard of that yet.
+  for (const [key, value] of before) stored.set(key, value);
+  const merged = { localOnly: true, ollamaBaseUrl: GPU_BOX };
+  expect(await host.setPolicy({ ollamaBaseUrl: GPU_BOX })).toEqual(merged);
+  expect(vault.get('ai.policy')).toBe(JSON.stringify(merged));
+});
+
 it('keeps a choice that is made while the server is still being asked for the old one', async () => {
   const { host } = setup();
   await host.setPolicy({ localOnly: true });
