@@ -183,6 +183,48 @@
       "cloud": false
     }
   ],
+  "shown": [
+    {
+      "status": 200,
+      "body": "{}",
+      "expect": "ok"
+    },
+    {
+      "status": 200,
+      "body": "{\"remote_host\":\"\"}",
+      "expect": "ok"
+    },
+    {
+      "status": 200,
+      "body": "{\"remote_host\":\"https://ollama.com:443\",\"remote_model\":\"gpt-oss:120b\"}",
+      "expect": "local-only"
+    },
+    {
+      "status": 200,
+      "body": "{\"remote_host\":[\"https://ollama.com:443\"]}",
+      "expect": "local-only"
+    },
+    {
+      "status": 200,
+      "body": "<!doctype html>",
+      "expect": "local-only"
+    },
+    {
+      "status": 404,
+      "body": "{\"error\":\"model 'writer' not found\"}",
+      "expect": "ok"
+    },
+    {
+      "status": 401,
+      "body": "{\"error\":\"unauthorized\"}",
+      "expect": "local-only"
+    },
+    {
+      "status": 500,
+      "body": "{}",
+      "expect": "local-only"
+    }
+  ],
   "requests": [
     {
       "provider": "google",

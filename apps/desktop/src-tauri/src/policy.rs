@@ -3,7 +3,7 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-use reqwest::{Method, Url};
+use reqwest::{Method, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 
 use crate::http::Failure;
@@ -67,7 +67,8 @@ pub fn is_cloud_name(model: &str) -> bool {
     })
 }
 
-/// Decides from the address alone. In Local-Only Mode the caller also has to find out where an Ollama model runs.
+/// Decides from the address alone. In Local-Only Mode the caller also has to ask Ollama where a model runs, and give
+/// the answer to `check_shown`.
 pub fn check_address(
     provider: Provider,
     method: &Method,
@@ -125,6 +126,27 @@ fn is_model_name(text: &str) -> bool {
             .all(|char| char.is_ascii_alphanumeric() || matches!(char, '_' | '.' | '-'))
 }
 
+/// Ollama can pass mail on to another server. This reads what it says about a model, and only a clear answer counts.
+pub fn check_shown(status: StatusCode, answer: &[u8]) -> Result<(), Failure> {
+    #[derive(Deserialize)]
+    struct Shown {
+        remote_host: Option<String>,
+    }
+    // The request itself will report that the model is missing.
+    if status == StatusCode::NOT_FOUND {
+        return Ok(());
+    }
+    if !status.is_success() {
+        return Err(Failure::LocalOnly);
+    }
+    match serde_json::from_slice(answer) {
+        Ok(Shown { remote_host }) if remote_host.as_deref().unwrap_or_default().is_empty() => {
+            Ok(())
+        }
+        _ => Err(Failure::LocalOnly),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +155,7 @@ mod tests {
     struct Cases {
         hosts: Vec<HostCase>,
         models: Vec<ModelCase>,
+        shown: Vec<ShownCase>,
         requests: Vec<RequestCase>,
     }
 
@@ -146,6 +169,13 @@ mod tests {
     struct ModelCase {
         name: String,
         cloud: bool,
+    }
+
+    #[derive(Deserialize)]
+    struct ShownCase {
+        status: u16,
+        body: String,
+        expect: String,
     }
 
     #[derive(Deserialize)]
@@ -179,17 +209,34 @@ mod tests {
         }
     }
 
+    fn word_for(result: Result<(), Failure>) -> serde_json::Value {
+        result.map_or_else(
+            |failure| serde_json::to_value(failure).unwrap(),
+            |()| "ok".into(),
+        )
+    }
+
+    #[test]
+    fn reads_what_ollama_says_about_a_model() {
+        for case in cases().shown {
+            let status = StatusCode::from_u16(case.status).unwrap();
+            let result = check_shown(status, case.body.as_bytes());
+            assert_eq!(word_for(result), case.expect, "{status} {}", case.body);
+        }
+    }
+
     #[test]
     fn sends_what_the_policy_allows_and_nothing_else() {
         for case in cases().requests {
             let method = case.method.parse().unwrap();
             let url = Url::parse(&case.url).unwrap();
             let result = check_address(case.provider, &method, &url, &case.policy);
-            let answer = result.map_or_else(
-                |failure| serde_json::to_value(failure).unwrap(),
-                |()| "ok".into(),
+            assert_eq!(
+                word_for(result),
+                case.expect,
+                "{method} {url} with {:?}",
+                case.policy
             );
-            assert_eq!(answer, case.expect, "{method} {url} with {:?}", case.policy);
         }
     }
 }

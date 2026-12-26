@@ -35,31 +35,38 @@ it.each(RequestsSchema.parse(cases.requests))(
   },
 );
 
-it('finds out in Local-Only Mode where an Ollama model runs', async () => {
+/** Asks for a chat in Local-Only Mode. `shown` is what Ollama says about the model. */
+async function chatWith(model: string, shown: Response) {
   const ollamaBaseUrl = 'http://localhost:11434';
   const asked: string[] = [];
-  const check = (model: string, answer: Response) =>
-    refusalFor(
-      {
-        provider: 'ollama',
-        method: 'POST',
-        url: `${ollamaBaseUrl}/api/chat`,
-        body: JSON.stringify({ model }),
-      },
-      { localOnly: true, ollamaBaseUrl },
-      (url) => {
-        asked.push(url);
-        return Promise.resolve(answer);
-      },
-    );
-  expect(await check('writer', Response.json({ remote_host: 'https://ollama.com:443' }))).toBe('local-only');
-  expect(await check('writer', Response.json({}))).toBeNull();
-  expect(await check('writer', Response.json({}, { status: 404 }))).toBeNull();
-  expect(await check('writer', Response.json({}, { status: 500 }))).toBe('local-only');
-  expect(asked).toEqual(Array.from({ length: 4 }, () => `${ollamaBaseUrl}/api/show`));
-  // Ollama would pass on a question about this one too, so it isn't asked.
-  expect(await check('glm-5:cloud', Response.json({}))).toBe('local-only');
-  expect(asked).toHaveLength(4);
+  const refusal = await refusalFor(
+    {
+      provider: 'ollama',
+      method: 'POST',
+      url: `${ollamaBaseUrl}/api/chat`,
+      body: JSON.stringify({ model }),
+    },
+    { localOnly: true, ollamaBaseUrl },
+    (url) => {
+      asked.push(url);
+      return Promise.resolve(shown);
+    },
+  );
+  return { asked, refusal };
+}
+
+it.each(cases.shown)(
+  'takes $status $body from Ollama for $expect',
+  async ({ status, body, expect: expected }) => {
+    const { asked, refusal } = await chatWith('writer', new Response(body, { status }));
+    expect(refusal ?? 'ok').toBe(expected);
+    expect(asked).toEqual(['http://localhost:11434/api/show']);
+  },
+);
+
+it('does not even ask Ollama about a model whose name says that it runs there', async () => {
+  // Ollama would pass that question on to its own servers.
+  expect(await chatWith('glm-5:cloud', Response.json({}))).toEqual({ asked: [], refusal: 'local-only' });
 });
 
 it.each([

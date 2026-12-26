@@ -9,7 +9,7 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
-use reqwest::{Client, Method, RequestBuilder, StatusCode, Url, header};
+use reqwest::{Client, Method, RequestBuilder, Url, header};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, async_runtime};
 
@@ -203,7 +203,7 @@ fn authorize(request: RequestBuilder, provider: Provider, key: Option<&str>) -> 
     }
 }
 
-/// Ollama can pass mail on to its own cloud, so in Local-Only Mode it has to say first where the model runs.
+/// In Local-Only Mode, Ollama has to say where a model runs before it gets any mail.
 async fn check_model(
     client: &Client,
     policy: &HostPolicy,
@@ -213,10 +213,6 @@ async fn check_model(
     #[derive(Deserialize, Serialize)]
     struct Named {
         model: String,
-    }
-    #[derive(Deserialize)]
-    struct Shown {
-        remote_host: Option<String>,
     }
     let named: Named = serde_json::from_str(body).map_err(|_| Failure::NotAllowed)?;
     if policy::is_cloud_name(&named.model) {
@@ -231,20 +227,9 @@ async fn check_model(
         .send()
         .await
         .map_err(|_| Failure::Unreachable)?;
-    // The request itself will report that the model is missing.
-    if response.status() == StatusCode::NOT_FOUND {
-        return Ok(());
-    }
-    if !response.status().is_success() {
-        return Err(Failure::LocalOnly);
-    }
+    let status = response.status();
     let answer = response.bytes().await.map_err(|_| Failure::Unreachable)?;
-    match serde_json::from_slice(&answer) {
-        Ok(Shown { remote_host }) if remote_host.as_deref().unwrap_or_default().is_empty() => {
-            Ok(())
-        }
-        _ => Err(Failure::LocalOnly),
-    }
+    policy::check_shown(status, &answer)
 }
 
 #[cfg(test)]

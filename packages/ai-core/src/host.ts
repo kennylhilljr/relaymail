@@ -160,8 +160,9 @@ export async function refusalFor(
   });
   // The request itself will report that the model is missing.
   if (response.status === 404) return null;
-  if (!response.ok) return 'local-only';
-  return ShowSchema.parse(await response.json()).remote_host ? 'local-only' : null;
+  const answer: unknown = response.ok ? await response.json().catch(() => null) : null;
+  const shown = ShowSchema.safeParse(answer).data;
+  return shown && !shown.remote_host ? null : 'local-only';
 }
 
 /** What a web page asks the RelayMail server to send. */
