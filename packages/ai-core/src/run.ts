@@ -87,6 +87,9 @@ export async function runTask<T>(
 export function embedderFor({ host, state }: Ai, signal?: AbortSignal): Library['embed'] {
   const { policy, settings } = state;
   const model = settings.embeddingModel;
-  if (model === null || recipientOf({ provider: 'ollama', model }, state) !== null) return undefined;
+  // Only the server can say where a model runs, so one that isn't in its list stays out.
+  const isInstalled = state.ollamaModels?.some(({ name }) => name === model) ?? false;
+  if (model === null || !isInstalled) return undefined;
+  if (recipientOf({ provider: 'ollama', model }, state) !== null) return undefined;
   return (texts) => embed(host, policy.ollamaBaseUrl, model, texts, signal);
 }

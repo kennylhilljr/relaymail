@@ -46,9 +46,13 @@ function setup({
     },
     log: (...line) => logged.push(line),
   });
+  // A connection keeps its request until it closes. Without one, garbage collection could cut off the signal.
+  const open: Request[] = [];
   const send = (path: string, init: RequestInit) => {
     const headers = { ...Object.fromEntries(new Headers(init.headers)), origin: PAGE };
-    return Promise.resolve(app.request(SERVER + path, { ...init, headers }));
+    const request = new Request(SERVER + path, { ...init, headers });
+    open.push(request);
+    return Promise.resolve(app.request(request));
   };
 
   const server = { isOn: true };

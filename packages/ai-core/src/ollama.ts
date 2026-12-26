@@ -123,7 +123,7 @@ export async function readServer(host: AiHost, baseUrl: string, signal?: AbortSi
       error instanceof z.ZodError ||
       error instanceof SyntaxError ||
       (error instanceof AiError && error.code === 'model-missing');
-    throw wrongServer ? new AiError('failed', "That address doesn't answer like an Ollama server.") : error;
+    throw wrongServer ? new AiError('failed', 'That address doesn’t answer like an Ollama server.') : error;
   }
 }
 

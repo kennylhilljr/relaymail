@@ -20,6 +20,8 @@ export const CLOUD_MODELS: Record<CloudProviderId, { fast: string; deep: string;
   openai: { fast: 'gpt-6-luna', deep: 'gpt-6.2-sol', more: ['gpt-6.3-astra'] },
 };
 
+export const CLOUD_PROVIDERS = Object.keys(CLOUD_MODELS) as CloudProviderId[];
+
 export function catalogModels(provider: CloudProviderId): string[] {
   const { fast, deep, more } = CLOUD_MODELS[provider];
   return [fast, deep, ...more];

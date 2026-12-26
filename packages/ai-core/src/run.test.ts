@@ -11,7 +11,7 @@ import type { Summary } from './results';
 import { embedderFor, runTask } from './run';
 import { DEFAULT_AI_SETTINGS, type ModelRef } from './schemas';
 import { answerQuestion, rewriteText, summarize, writeDraft } from './tasks';
-import { chatLines, FakeAiHost, FakeOllama, jsonLines, plausibleAnswer } from './testing';
+import { chatLines, CLOUD_STREAMS, FakeAiHost, FakeOllama, jsonLines, plausibleAnswer } from './testing';
 
 const now = Date.UTC(2026, 11, 25, 12);
 const [conversation] = createDemoMailbox({ now, threads: 50 }).threads;
@@ -186,51 +186,11 @@ it('stops the model when the user does', async () => {
   await vi.waitFor(() => expect(isStopped).toBe(true));
 });
 
-const events = (items: readonly object[]) =>
-  new Response(items.map((item) => `data: ${JSON.stringify(item)}\n\n`).join(''), {
-    headers: { 'content-type': 'text/event-stream' },
-  });
-const usage = { input_tokens: 1, output_tokens: 1 };
-
-/** How each provider streams a text that arrives in two parts. */
-const STREAMS: Record<CloudProviderId, (first: string, second: string) => Response> = {
-  google: (first, second) =>
-    events([
-      { candidates: [{ content: { role: 'model', parts: [{ text: first }] }, index: 0 }] },
-      {
-        candidates: [
-          { content: { role: 'model', parts: [{ text: second }] }, finishReason: 'STOP', index: 0 },
-        ],
-      },
-    ]),
-  anthropic: (first, second) =>
-    events([
-      {
-        type: 'message_start',
-        message: { id: 'm', type: 'message', role: 'assistant', model: 'm', content: [], usage },
-      },
-      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: first } },
-      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: second } },
-      { type: 'content_block_stop', index: 0 },
-      { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage },
-      { type: 'message_stop' },
-    ]),
-  openai: (first, second) =>
-    events([
-      { type: 'response.created', response: { id: 'r', created_at: 1, model: 'm' } },
-      { type: 'response.output_item.added', output_index: 0, item: { type: 'message', id: 'i' } },
-      { type: 'response.output_text.delta', item_id: 'i', output_index: 0, content_index: 0, delta: first },
-      { type: 'response.output_text.delta', item_id: 'i', output_index: 0, content_index: 0, delta: second },
-      { type: 'response.output_item.done', output_index: 0, item: { type: 'message', id: 'i' } },
-      { type: 'response.completed', response: { usage } },
-    ]),
-};
-const PROVIDERS = Object.keys(STREAMS) as CloudProviderId[];
+const PROVIDERS = Object.keys(CLOUD_STREAMS) as CloudProviderId[];
 
 it.each(PROVIDERS)('gets a summary from %s', async (provider) => {
   const text = JSON.stringify({ points: ['One', 'Two'], decisions: [], actions: [] });
-  const { requests, ai } = await setupCloud(() => STREAMS[provider](text.slice(0, 15), text.slice(15)));
+  const { requests, ai } = await setupCloud(() => CLOUD_STREAMS[provider](text.slice(0, 15), text.slice(15)));
   const seen: Summary[] = [];
   const { value } = await runTask(summarize(asker, messages), CLOUD[provider], ai, {
     trigger: 'user',
@@ -323,4 +283,11 @@ it('ranks by meaning only with a model at home', async () => {
   expect(embedder(null)).toBeUndefined();
   expect(embedder('far')).toBeUndefined();
   expect(embedder('nomic-embed-text', 'https://ollama.example.com')).toBeUndefined();
+  // Before the server has been asked, nobody knows where it runs its models.
+  const unknown = {
+    ...ai.state,
+    ollamaModels: null,
+    settings: { ...ai.state.settings, embeddingModel: 'far' },
+  };
+  expect(embedderFor({ ...ai, state: unknown })).toBeUndefined();
 });
