@@ -3,6 +3,7 @@ export * from './adapters/remote';
 export * from './adapters/server-host';
 export * from './adapters/types';
 export * from './address';
+export * from './apple-notes';
 export * from './classify';
 export * from './demo/demo-adapter';
 export * from './demo/mailbox';

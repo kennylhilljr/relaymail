@@ -1,9 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { ApiKeySchema, HostError, HostPolicySchema, PageRequestSchema } from '@relaymail/ai-core/host';
-import { describeError, ImapSettingsSchema, OPERATIONS, runOperation } from '@relaymail/mail-core';
+import {
+  describeError,
+  ImapSettingsSchema,
+  NoteOperationSchema,
+  OPERATIONS,
+  runNoteOperation,
+  runOperation,
+} from '@relaymail/mail-core';
 import { systemClock, type Clock } from '@relaymail/mail-core/providers';
-import type { MailHostStatus } from '@relaymail/platform';
+import type { MailHostStatus, NotesHost } from '@relaymail/platform';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -13,6 +20,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import { createAccounts } from './accounts';
 import { createAiProxy } from './ai';
+import { createAppleNotes } from './apple-notes';
 import { isLoopback, type ApiConfig } from './config';
 import { askPassword, onlyOwnPage } from './guard';
 import type { Network } from './imap/connection';
@@ -65,6 +73,7 @@ export interface AppServices {
   fetch?: Fetch;
   clock?: Clock;
   network?: Network;
+  notes?: NotesHost;
   log?: Log;
 }
 
@@ -74,6 +83,7 @@ export function createApp({
   fetch = globalThis.fetch,
   clock = systemClock,
   network = {},
+  notes = createAppleNotes(),
   log = () => undefined,
 }: AppServices): Hono {
   const signIn = createSignIn(config, fetch, clock);
@@ -128,6 +138,11 @@ export function createApp({
     const operation = OperationSchema.parse(c.req.param('operation'));
     const adapter = needAccounts().adapter(c.req.param('id'));
     return c.json(await runOperation(adapter, operation, await readBody(c)));
+  });
+
+  app.post('/api/apple-notes/:operation', async (c) => {
+    const operation = NoteOperationSchema.parse(c.req.param('operation'));
+    return c.json(await runNoteOperation(notes, operation, await readBody(c)));
   });
 
   app.get('/api/ai/policy', (c) => c.json({ policy: ai.policy() }));

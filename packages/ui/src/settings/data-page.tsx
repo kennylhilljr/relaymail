@@ -20,7 +20,7 @@ export function DataPage() {
       </SettingsRow>
       <SettingsRow
         label="Start over"
-        hint="Deletes all mail, drafts, tasks and settings stored here. Accounts you signed in to fetch their mail again. Without any, the demo mailbox comes back."
+        hint="Deletes all mail, drafts, tasks, events, notes and settings stored here. What is in Apple Notes stays. Accounts you signed in to fetch their mail again. Without any, the demo mailbox comes back."
       >
         {isAsking ? (
           <div className="flex gap-2">

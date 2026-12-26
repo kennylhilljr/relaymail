@@ -11,6 +11,7 @@ import {
   Inbox,
   ListTodo,
   Mail,
+  NotebookPen,
   OctagonAlert,
   Star,
   Tag,
@@ -120,6 +121,9 @@ export function ThreadToolbar({ thread, showBack }: { thread: Thread; showBack: 
           </DropdownMenuItem>
           <DropdownMenuItem keys={keysOf('event')} onSelect={() => actions.planEvent(thread.id)}>
             <CalendarPlus /> Plan an event
+          </DropdownMenuItem>
+          <DropdownMenuItem keys={keysOf('note')} onSelect={() => void actions.noteFromThread(thread.id)}>
+            <NotebookPen /> Add to notes
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void actions.setFocused(!thread.focused, ids)}>
             <Inbox /> {thread.focused ? 'Move to Other' : 'Move to Focused'}

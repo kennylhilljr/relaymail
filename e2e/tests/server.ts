@@ -49,6 +49,18 @@ interface SentMessage {
   attachments: { name: string; contentId: string | null; base64: string }[];
 }
 
+interface NoteRequest {
+  id: string;
+  text: string;
+  base: string;
+}
+
+interface AppleNote {
+  id: string;
+  text: string;
+  readOnly: 'locked' | 'formatted' | null;
+}
+
 interface Letter {
   folder: string;
   fields: object;
@@ -107,6 +119,8 @@ export class FakeServer {
   delivery: Promise<void> | null = null;
   /** The messages it was asked to send. */
   sent: SentMessage[] = [];
+  /** What the Notes app of its Mac has. Null when it runs on something else. */
+  appleNotes: AppleNote[] | null = null;
   /** The AI settings it knows. */
   policy: typeof DEFAULT_HOST_POLICY | null = null;
   /** The keys it has, by provider. */
@@ -137,6 +151,11 @@ export class FakeServer {
       return json({ account: { id: 'imap-1', provider: 'imap', name, email, signature: '', servers } });
     }
     if (pathname.startsWith('/api/ai/')) return this.answerAi(route, pathname.split('/').slice(3));
+    if (pathname.startsWith('/api/apple-notes/')) {
+      return json(
+        this.answerNotes(pathname.split('/')[3] ?? '', request.postDataJSON() as Partial<NoteRequest>),
+      );
+    }
     if (request.method() === 'DELETE') return json({ ok: true });
     if (this.isSignedOut) {
       return json({ error: { code: 'sign-in-needed', message: 'Google no longer accepts this sign-in.' } });
@@ -159,6 +178,35 @@ export class FakeServer {
     // Every file is this picture.
     if (operation === 'attachment') return json({ base64: PIXEL });
     return json(firstPage(accountId, this.letters));
+  }
+
+  private answerNotes(operation: string, { id, text = '', base }: Partial<NoteRequest>): object {
+    const refuse = (message: string, code = 'failed') => ({ error: { code, message } });
+    const notes = this.appleNotes;
+    if (!notes) return refuse('Apple Notes needs a Mac.');
+    const modifiedAt = Date.now();
+    if (operation === 'list') {
+      const inList = ({ id, text }: AppleNote) => {
+        const title = text.split('\n')[0] ?? '';
+        return { id, title, folder: 'Notes', account: 'iCloud', modifiedAt, locked: false };
+      };
+      return { notes: notes.map(inList) };
+    }
+    if (operation === 'create') {
+      const note: AppleNote = { id: `new-${notes.length}`, text, readOnly: null };
+      notes.push(note);
+      return { note: { ...note, modifiedAt } };
+    }
+    const note = notes.find((one) => one.id === id);
+    if (!note) return refuse('This note is no longer in Apple Notes.');
+    if (operation === 'remove') this.appleNotes = notes.filter((one) => one !== note);
+    if (operation === 'update') {
+      if (note.text !== base) {
+        return refuse('This note was changed in Apple Notes in the meantime.', 'change-rejected');
+      }
+      note.text = text;
+    }
+    return operation === 'read' || operation === 'update' ? { note: { ...note, modifiedAt } } : { ok: true };
   }
 
   /** Never has an Ollama within its reach, so the page looks for one on its own computer. */

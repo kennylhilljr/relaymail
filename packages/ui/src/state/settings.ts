@@ -16,6 +16,8 @@ export const SettingsSchema = z.object({
   /** Open at first only where there is room for it next to both panes. */
   planOpen: z.boolean().catch(() => window.innerWidth >= 1360),
   calendarView: z.enum(CALENDAR_VIEWS).catch('month'),
+  /** The user has connected the Notes app. Until then, nothing asks for it. */
+  appleNotes: z.boolean().catch(false),
   closedSections: z.array(z.string()).catch([]),
   undoSeconds: z.number().int().min(UNDO_SECONDS.min).max(UNDO_SECONDS.max).catch(10),
   remoteImages: z.enum(['ask', 'show']).catch('ask'),

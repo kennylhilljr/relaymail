@@ -26,6 +26,7 @@ import {
   Monitor,
   Moon,
   Newspaper,
+  NotebookPen,
   OctagonAlert,
   PanelBottom,
   PanelLeft,
@@ -245,6 +246,15 @@ export const COMMANDS: readonly Command[] = [
     run: ({ actions }) => actions.planEvent(useUi.getState().activeId),
   },
   {
+    id: 'note',
+    title: 'Add to notes',
+    group: 'Conversation',
+    icon: NotebookPen,
+    keys: ['n'],
+    when: canAnswer,
+    run: withActive((id, { actions }) => actions.noteFromThread(id)),
+  },
+  {
     id: 'summarize',
     title: 'Summarize',
     group: 'Conversation',
@@ -328,6 +338,13 @@ export const COMMANDS: readonly Command[] = [
     icon: Pencil,
     keys: ['c'],
     run: ({ actions }) => actions.compose(),
+  },
+  {
+    id: 'new-note',
+    title: 'New note',
+    group: 'Write',
+    icon: NotebookPen,
+    run: ({ actions }) => actions.newNote(),
   },
   {
     id: 'reply',
@@ -451,6 +468,14 @@ export const COMMANDS: readonly Command[] = [
     icon: CalendarDays,
     keys: ['g l'],
     run: goTo({ kind: 'calendar' }),
+  },
+  {
+    id: 'go-notes',
+    title: 'Notes',
+    group: 'Go to',
+    icon: NotebookPen,
+    keys: ['g n'],
+    run: goTo({ kind: 'notes' }),
   },
   ...CategorySchema.options.map((category): Command => ({
     id: `go-${category}`,

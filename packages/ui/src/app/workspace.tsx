@@ -4,6 +4,7 @@ import { AssistantPanel } from '../ai/assistant-panel';
 import { CalendarPage } from '../calendar/calendar-page';
 import { cn } from '../lib/cn';
 import { ListPane } from '../list/list-pane';
+import { NotesPage } from '../notes/notes-page';
 import { PlanPanel } from '../plan/plan-panel';
 import { Reader } from '../reader/reader';
 import { Sidebar } from '../sidebar/sidebar';
@@ -55,6 +56,7 @@ export function Workspace() {
 
   let panes;
   if (place === 'calendar') panes = <CalendarPage />;
+  else if (place === 'notes') panes = <NotesPage />;
   else if (readingPane === 'off' || isNarrow) {
     panes = isReading ? <Reader showBack /> : <ListPane wide={!isNarrow} />;
   } else {

@@ -14,6 +14,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`people with a screen reader or low vision can use it in ${colorScheme} mode`, async ({
     app,
     page,
+    server,
   }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await app.press('j');
@@ -45,6 +46,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.getByRole('radio', { name }).click();
       expect(await problems(page), `calendar by ${name}`).toEqual([]);
     }
+
+    server.appleNotes = [{ id: 'recipe', text: 'Recipe\nWith a picture', readOnly: 'formatted' }];
+    await app.press('g', 'n');
+    await page.getByRole('button', { name: /^Books to read/ }).click();
+    expect(await problems(page), 'notes').toEqual([]);
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.getByRole('button', { name: /^Recipe/ }).click();
+    await expect(page.getByText('can only be changed in Notes')).toBeVisible();
+    expect(await problems(page), 'a note from the iPhone').toEqual([]);
   });
 
   test(`the same goes for what models write in ${colorScheme} mode`, async ({ app, page, server }) => {

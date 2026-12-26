@@ -8,6 +8,7 @@ import type {
   FolderRole,
   Label,
   Message,
+  Note,
   OutboxItem,
   Snippet,
   Task,
@@ -18,6 +19,9 @@ import { fillerMail } from './filler';
 import { people } from './people';
 import { atTime, fillDates, resolveWhen, type ThreadSeed } from './seed-types';
 import { writtenMail } from './written-mail';
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 export interface DemoOptions {
   now: number;
@@ -35,6 +39,7 @@ export interface DemoMailbox {
   snoozed: { threadId: string; until: number }[];
   tasks: Task[];
   events: CalendarEvent[];
+  notes: Note[];
   snippets: Snippet[];
   drafts: Draft[];
   outbox: OutboxItem[];
@@ -250,6 +255,22 @@ export function createDemoMailbox({ now, seed = 7, threads: count = 10_000 }: De
       }),
       event('Dinner at Mamá’s', nextSunday, ['18:00', '21:00'], { threadId: idBySubject('Sunday') }),
       event('Dentist', 11, ['08:40', '09:20'], { location: 'Maple Street Dental' }),
+    ],
+    notes: [
+      {
+        id: 'demo-note-cutover',
+        text: 'Cutover checklist\nAsk Dana who is on call\nSend the customer notice two days before\nKeep the old keys for a week',
+        createdAt: now - 3 * DAY,
+        updatedAt: now - 2 * HOUR,
+        threadId: idBySubject('Carrier API cutover plan'),
+      },
+      {
+        id: 'demo-note-books',
+        text: 'Books to read\nThe one Ravi keeps talking about\nSomething short for the train',
+        createdAt: now - 9 * DAY,
+        updatedAt: now - 4 * DAY,
+        threadId: null,
+      },
     ],
     snippets: [
       {

@@ -11,7 +11,7 @@ import type {
   Thread,
   FolderMap,
 } from '@relaymail/mail-core';
-import type { MailHostStatus } from '@relaymail/platform';
+import type { MailHostStatus, Platform } from '@relaymail/platform';
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useRuntime } from './runtime-context';
@@ -77,6 +77,21 @@ export function useMailHost(): MailHostStatus | undefined {
   }).data;
 }
 
+export const appleNotesQuery = ({ notes }: Platform) =>
+  queryOptions({ queryKey: ['apple-notes'], queryFn: () => notes.list(), staleTime: 30_000 });
+
+export const appleNoteQuery = ({ notes }: Platform, id: string) =>
+  queryOptions({ queryKey: ['apple-note', id], queryFn: () => notes.read(id), staleTime: 0 });
+
+/** Both ask again when the user comes back to the window, maybe from the Notes app. */
+export function useAppleNotes() {
+  return useQuery({ ...appleNotesQuery(useRuntime().platform), refetchOnWindowFocus: true });
+}
+
+export function useAppleNote(id: string) {
+  return useQuery({ ...appleNoteQuery(useRuntime().platform, id), refetchOnWindowFocus: true });
+}
+
 function collectionQuery<Name extends CollectionName>(engine: MailEngine, name: Name) {
   const collections: Collections = engine.store;
   return queryOptions({ queryKey: [name], queryFn: () => collections[name].all() });
@@ -84,7 +99,7 @@ function collectionQuery<Name extends CollectionName>(engine: MailEngine, name: 
 
 /** Reads what the first screen shows. Arriving later, it would push the rest around. */
 export async function preload(engine: MailEngine, queries: QueryClient): Promise<void> {
-  const names = ['labels', 'drafts', 'outbox', 'events', 'tasks'] as const;
+  const names = ['labels', 'drafts', 'outbox', 'events', 'tasks', 'notes'] as const;
   await Promise.all(names.map((name) => queries.prefetchQuery(collectionQuery(engine, name))));
 }
 

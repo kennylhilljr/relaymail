@@ -141,6 +141,16 @@ export const CalendarEventSchema = z.object({
 });
 export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
 
+export const NoteSchema = z.object({
+  id: Id,
+  /** The first line is the title. */
+  text: z.string(),
+  createdAt: Time,
+  updatedAt: Time,
+  threadId: Id.nullable(),
+});
+export type Note = z.infer<typeof NoteSchema>;
+
 export const DraftSchema = z.object({
   id: Id,
   accountId: Id,

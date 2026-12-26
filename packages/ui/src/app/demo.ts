@@ -14,6 +14,7 @@ export function demoFiles(store: MailStore): DemoFiles {
 export async function seedDemo(engine: MailEngine, mailbox: DemoMailbox): Promise<void> {
   await engine.save('tasks', mailbox.tasks);
   await engine.save('events', mailbox.events);
+  await engine.save('notes', mailbox.notes);
   await engine.save('snippets', mailbox.snippets);
   await engine.save('drafts', mailbox.drafts);
   await engine.store.outbox.put(mailbox.outbox);

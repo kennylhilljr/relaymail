@@ -5,6 +5,7 @@ import type {
   Folder,
   Label,
   Message,
+  Note,
   OutboxItem,
   PendingChange,
   Snippet,
@@ -21,6 +22,7 @@ export interface StoredTypes {
   messages: Message;
   tasks: Task;
   events: CalendarEvent;
+  notes: Note;
   drafts: Draft;
   outbox: OutboxItem;
   snippets: Snippet;
@@ -37,6 +39,7 @@ export const COLLECTION_NAMES = [
   'messages',
   'tasks',
   'events',
+  'notes',
   'drafts',
   'outbox',
   'snippets',

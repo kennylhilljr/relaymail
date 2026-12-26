@@ -2,7 +2,12 @@ import type { CalendarEvent, Draft, ThreadView } from '@relaymail/mail-core';
 import { create } from 'zustand';
 
 export type AppView =
-  ThreadView | { kind: 'drafts' } | { kind: 'scheduled' } | { kind: 'search' } | { kind: 'calendar' };
+  | ThreadView
+  | { kind: 'drafts' }
+  | { kind: 'scheduled' }
+  | { kind: 'search' }
+  | { kind: 'calendar' }
+  | { kind: 'notes' };
 export type PickerPage = 'commands' | 'snooze' | 'label' | 'move';
 export type SettingsPage = 'appearance' | 'mail' | 'accounts' | 'templates' | 'assistant' | 'models' | 'data';
 
@@ -20,6 +25,12 @@ export interface OpenComposer {
   minimized: boolean;
   /** Something to fix or confirm before it can be sent. */
   notice: Notice | null;
+}
+
+/** A note of RelayMail, or one in the Notes app. */
+export interface OpenNote {
+  place: 'here' | 'apple';
+  id: string;
 }
 
 /** What the user is looking at. It is not saved, unlike settings and mail. */
@@ -50,6 +61,7 @@ export interface UiState {
   planDay: number | null;
   /** The event open in the event form, saved or new. */
   editedEvent: CalendarEvent | null;
+  openNote: OpenNote | null;
   undo: (() => Promise<void>) | null;
 }
 
@@ -89,5 +101,6 @@ export const useUi = create<UiState>()(() => ({
   assistantOpen: false,
   planDay: null,
   editedEvent: null,
+  openNote: null,
   undo: null,
 }));

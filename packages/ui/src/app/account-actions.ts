@@ -77,11 +77,12 @@ export function createAccountActions({ engine, platform }: Services, { go }: Mai
 
     const hasDemo = (list: readonly Account[]) => list.some(({ provider }) => provider === 'demo');
     if (hasDemo(accounts) && !hasDemo(all().filter(({ id }) => !ids.has(id)))) {
-      // The demo's own tasks and events are about people who are gone now.
+      // The demo's own tasks, events and notes are about people who are gone now.
       const demoIds = (items: readonly { id: string }[]) =>
         items.map(({ id }) => id).filter((id) => id.startsWith('demo-'));
       await engine.remove('tasks', demoIds(await engine.store.tasks.all()));
       await engine.remove('events', demoIds(await engine.store.events.all()));
+      await engine.remove('notes', demoIds(await engine.store.notes.all()));
     }
     await engine.removeAccounts([...ids]);
   }

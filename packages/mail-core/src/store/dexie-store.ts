@@ -9,11 +9,15 @@ interface Setting {
 
 export function openDexieStore(name: string): MailStore {
   const db = new Dexie(name);
+  // A version stays as it was, or browsers that still have it can't be brought up to date.
   db.version(1).stores({
-    ...Object.fromEntries(COLLECTION_NAMES.map((collection) => [collection, 'id'])),
+    ...Object.fromEntries(
+      COLLECTION_NAMES.filter((collection) => collection !== 'notes').map((collection) => [collection, 'id']),
+    ),
     messages: 'id, threadId',
     settings: 'key',
   });
+  db.version(2).stores({ notes: 'id' });
   const settings = db.table<Setting, string>('settings');
   const inThreads = (threadIds: readonly string[]) =>
     db

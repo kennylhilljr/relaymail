@@ -94,6 +94,38 @@ export interface MailHost {
   call(accountId: string, operation: string, input: unknown): Promise<unknown>;
 }
 
+/** A note in the Notes app, as the list shows it. */
+export interface AppleNote {
+  id: string;
+  title: string;
+  folder: string;
+  account: string;
+  modifiedAt: number;
+  locked: boolean;
+}
+
+export interface AppleNoteText {
+  id: string;
+  /** The first line is the title. */
+  text: string;
+  modifiedAt: number;
+  /** Why it can only be changed in Notes: it has a password, or more in it than plain text. */
+  readOnly: 'locked' | 'formatted' | null;
+}
+
+/** The Apple Notes of the Mac that the RelayMail server runs on. They reach the user's iPhone through iCloud. */
+export interface NotesHost {
+  list(): Promise<AppleNote[]>;
+  read(id: string): Promise<AppleNoteText>;
+  create(text: string): Promise<AppleNoteText>;
+  /** `base` is the text that was changed. When the note no longer says that, it rejects with a `ChangeRejectedError`. */
+  update(id: string, text: string, base: string): Promise<AppleNoteText>;
+  /** Notes keeps it under "Recently Deleted" for a while. */
+  remove(id: string): Promise<void>;
+  /** Opens it in the Notes app. */
+  show(id: string): Promise<void>;
+}
+
 export interface SqlDriver {
   execute(sql: string, params?: readonly unknown[]): Promise<void>;
   select<Row>(sql: string, params?: readonly unknown[]): Promise<Row[]>;
@@ -113,6 +145,7 @@ export interface Platform {
   readonly kind: 'web' | 'macos';
   readonly mail: MailHost;
   readonly ai: AiHost;
+  readonly notes: NotesHost;
   openStorage(): Promise<StorageBackend>;
   notify(request: NotificationRequest): Promise<void>;
   setUnreadCount(count: number): Promise<void>;

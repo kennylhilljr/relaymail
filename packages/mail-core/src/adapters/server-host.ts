@@ -45,18 +45,26 @@ export interface ServerConnection {
   open: (path: string) => Promise<void>;
 }
 
+/** Sends a request and returns the answer as it came, also when that describes a problem. */
+export async function askServer(
+  request: ServerConnection['request'],
+  path: string,
+  method: string,
+  body?: unknown,
+): Promise<unknown> {
+  const json = { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  try {
+    const response = await request(`/api/${path}`, { method, ...(body === undefined ? {} : json) });
+    return await response.json();
+  } catch {
+    // No server, or one that isn't RelayMail and answers with a web page.
+    throw new UnreachableError('The RelayMail server can’t be reached.');
+  }
+}
+
 /** Accounts that live on a RelayMail server, which keeps their passwords and tokens. */
 export function createServerHost({ request, open }: ServerConnection): MailHost {
-  async function send(path: string, method: string, body?: unknown): Promise<unknown> {
-    const json = { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-    try {
-      const response = await request(`/api/${path}`, { method, ...(body === undefined ? {} : json) });
-      return await response.json();
-    } catch {
-      // No server, or one that isn't RelayMail and answers with a web page.
-      throw new UnreachableError('The RelayMail server can’t be reached.');
-    }
-  }
+  const send = (path: string, method: string, body?: unknown) => askServer(request, path, method, body);
   const pathOf = (accountId: string) => `accounts/${encodeURIComponent(accountId)}`;
   return {
     async status() {

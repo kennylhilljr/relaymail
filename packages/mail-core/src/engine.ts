@@ -93,7 +93,7 @@ interface Snapshot {
 }
 
 /** Collections the UI edits directly. Threads and messages go through `act` and `sync` instead. */
-export type EditableName = 'accounts' | 'tasks' | 'events' | 'drafts' | 'snippets' | 'blobs';
+export type EditableName = 'accounts' | 'tasks' | 'events' | 'notes' | 'drafts' | 'snippets' | 'blobs';
 
 /** After this many tries a change is taken back, so one bad edit can't block an account for good. */
 const MAX_ATTEMPTS = 10;

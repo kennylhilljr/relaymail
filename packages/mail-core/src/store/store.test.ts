@@ -1,10 +1,29 @@
 import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDemoMailbox } from '../demo/mailbox';
 import { createMemoryDriver } from '../testing';
 import { openDexieStore } from './dexie-store';
 import { openSqliteStore } from './sqlite-store';
 import type { MailStore } from './types';
+
+it('adds what is new to a browser that already has mail', async () => {
+  const name = 'store-test-old';
+  const old = new Dexie(name);
+  const names = 'accounts folders labels threads tasks events drafts outbox snippets pending blobs';
+  old.version(1).stores({
+    ...Object.fromEntries(names.split(' ').map((table) => [table, 'id'])),
+    messages: 'id, threadId',
+    settings: 'key',
+  });
+  await old.table('settings').put({ key: 'app', value: 1 });
+  old.close();
+  const store = openDexieStore(name);
+  expect(await store.getSetting('app')).toBe(1);
+  const note = { id: 'n', text: 'Hi', createdAt: 1, updatedAt: 1, threadId: null };
+  await store.notes.put([note]);
+  expect(await store.notes.all()).toEqual([note]);
+});
 
 let databases = 0;
 const stores: [string, () => Promise<MailStore>][] = [

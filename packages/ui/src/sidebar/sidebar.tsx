@@ -9,6 +9,7 @@ import {
   Inbox,
   KeyRound,
   Mail,
+  NotebookPen,
   OctagonAlert,
   PanelLeft,
   Pencil,
@@ -58,6 +59,7 @@ const MAIN: readonly Place[] = [
   { view: { kind: 'sent' }, label: 'Sent', icon: Send, command: 'go-sent' },
   { view: { kind: 'all' }, label: 'All mail', icon: Mail, command: 'go-all' },
   { view: { kind: 'calendar' }, label: 'Calendar', icon: CalendarDays, command: 'go-calendar' },
+  { view: { kind: 'notes' }, label: 'Notes', icon: NotebookPen, command: 'go-notes' },
 ];
 
 const SMART: readonly Place[] = CategorySchema.options.map((category) => ({

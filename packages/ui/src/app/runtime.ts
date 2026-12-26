@@ -24,6 +24,7 @@ import { startBackgroundWork } from './background';
 import { createComposeActions, type ComposeActions } from './compose-actions';
 import { demoFiles, seedDemo } from './demo';
 import { createMailActions, type MailActions } from './mail-actions';
+import { createNoteActions, type NoteActions } from './note-actions';
 import { createPlanActions, type PlanActions } from './plan-actions';
 import { connectQueries, preload } from './queries';
 import { startIndexing } from './search-indexer';
@@ -36,7 +37,13 @@ export interface Services {
 }
 
 export interface Runtime extends Services {
-  actions: MailActions & ComposeActions & PlanActions & AccountActions & AiSetupActions & AiActions;
+  actions: MailActions &
+    ComposeActions &
+    PlanActions &
+    NoteActions &
+    AccountActions &
+    AiSetupActions &
+    AiActions;
   /** The one keyboard handler. Mail frames pass their key presses on to it. */
   onKeyDown: (event: KeyboardEvent) => void;
 }
@@ -101,6 +108,7 @@ async function start(platform: Platform): Promise<Runtime> {
       ...mailActions,
       ...createComposeActions(services),
       ...createPlanActions(services),
+      ...createNoteActions(services, mailActions),
       ...createAccountActions(services, mailActions),
       ...aiSetupActions,
       ...createAiActions(services, aiSetupActions, mailActions),

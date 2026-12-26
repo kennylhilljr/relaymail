@@ -25,6 +25,7 @@ const PLAIN_TITLES = {
   scheduled: 'Scheduled',
   search: 'Search results',
   calendar: 'Calendar',
+  notes: 'Notes',
 } as const;
 
 function titleOf(
