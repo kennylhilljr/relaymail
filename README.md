@@ -2,7 +2,7 @@
 
 RelayMail is an email client for the browser and macOS. It has Gmail's keyboard-driven threads and labels, and Outlook's split panes, folders and task drawer. It starts on demo mail, so you can try everything before you connect an account.
 
-AI features are planned but not built yet. They will summarize threads, draft replies and answer questions about your mail, either on your own machine through Ollama or on Gemini, Claude or GPT with your own key.
+An assistant sums up conversations, drafts replies and answers questions about your mail. It runs on your own computer through Ollama, or on Gemini, Claude or GPT with your own key. There is also a calendar, and there are notes, which can include those of your iPhone.
 
 ## Run it
 
@@ -18,6 +18,11 @@ Open http://localhost:7993.
 ## Connect your mail
 
 Gmail, Outlook and every provider with IMAP work. Google and Microsoft want you to register your own copy of the app first, and all accounts need a key that you make with one command. [docs/accounts.md](docs/accounts.md) goes through it step by step.
+
+## Set up the rest
+
+- [docs/ai.md](docs/ai.md) explains how to get a model for the assistant.
+- [docs/calendar-and-notes.md](docs/calendar-and-notes.md) covers the calendar and how to connect the notes of your iPhone.
 
 ## Run the Mac app
 

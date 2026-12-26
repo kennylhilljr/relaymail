@@ -1,6 +1,6 @@
 # RelayMail
 
-An email client for the browser and macOS. The same React UI runs in both. AI features are not built yet. They will use a local Ollama server by default, or Gemini, Claude or GPT with the user's own key.
+An email client for the browser and macOS. The same React UI runs in both. The assistant uses a local Ollama server by default, or Gemini, Claude or GPT with the user's own key.
 
 ## Where things live
 
@@ -59,6 +59,14 @@ Run typecheck, lint and test before you call a change done. After a change to th
 - Errors are one of the classes in `types.ts`. They decide what happens next: try again, sign in again, start over, or give up on this one change. An `UncertainError` stands for a message that may have gone out, and only the user can check that.
 - The app repeats a request when it can't know whether the first one arrived. Applying a change twice has to be harmless, and `sent-log.ts` makes sure a message goes out once.
 - Tests use the fake identity server and the in-memory mail servers in `apps/api/src/testing`. They never touch a real account.
+
+## Calendar and notes
+
+- Events, tasks and notes are RelayMail's own and live in the store. Change one with `engine.change`, which edits it in a single step. Saving a whole old copy would overwrite what another tab has done.
+- Undo takes back one step and leaves later edits alone, so it compares what is stored with what it wrote.
+- Apple has no API for notes. `apps/api/src/apple-notes.ts` has `osascript` run one constant script and passes the request as JSON on standard input. Never put anything into the script text.
+- `note-text.ts` decides which notes can be edited: only those that come out the same after they are read and written again. Everything else is read-only, or formatting would be lost.
+- Tests use `FakeServer.appleNotes` or a fake `RunScript`. They never touch the real Notes app.
 
 ## Native features
 
