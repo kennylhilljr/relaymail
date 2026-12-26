@@ -134,6 +134,6 @@ it('takes hidden characters out of what the user pasted, and keeps the rest of i
   const link = `https://docs.example/${'x'.repeat(200)}`;
   const notes = `Yes\u{e0050}\u{e0061} 👩‍💻 ${link} [2]`;
   const clean = `Yes 👩‍💻 ${link} [2]`;
-  expect(lines(draftPrompt(context, [], notes, { tone: 'warm', length: 'short' })).at(-1)).toBe(clean);
+  expect(lines(draftPrompt(context, [], notes, { tone: 'warm', length: 'short' }))).toContain(clean);
   expect(lines(rewritePrompt(notes, { tone: 'warm', length: null }))[1]).toBe(clean);
 });

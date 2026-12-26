@@ -220,7 +220,9 @@ Write in the language of the notes. Where something is missing, such as a date, 
 ${TEXT_ONLY}
 
 Notes:
-${cleanOwnText(notes)}`;
+${cleanOwnText(notes)}
+
+Now write the email, with a greeting and in paragraphs of full sentences. Do not copy the list. End with a short closing phrase and leave out the name, because a signature follows.`;
   if (isAnswer) return aboutConversation(context, messages, task);
   const trimmed = { dropped: 0, cut: false };
   return { instructions: introduction(context), prompt: task, messages: [], trimmed };
@@ -270,7 +272,7 @@ export function questionPrompt(
     context,
     `Answer the question from these messages. A search has picked them, so some may have nothing to do with it.
 Put the number of the message behind everything you take from it, like this: [2].
-If the messages do not answer the question, say so in one sentence.
+If the messages do not answer the question, say so in one sentence, without a number.
 Write in the language of the question, in 120 words or fewer.
 
 Question: ${cleanOwnText(text)}`,
