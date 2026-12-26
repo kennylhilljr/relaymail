@@ -2,6 +2,7 @@ import { CategorySchema, type Account, type Folder, type FolderRole, type Label 
 import {
   Archive,
   CalendarClock,
+  CalendarDays,
   ChevronRight,
   Clock,
   Folder as FolderIcon,
@@ -56,6 +57,7 @@ const MAIN: readonly Place[] = [
   { view: { kind: 'drafts' }, label: 'Drafts', icon: Pencil, command: 'go-drafts' },
   { view: { kind: 'sent' }, label: 'Sent', icon: Send, command: 'go-sent' },
   { view: { kind: 'all' }, label: 'All mail', icon: Mail, command: 'go-all' },
+  { view: { kind: 'calendar' }, label: 'Calendar', icon: CalendarDays, command: 'go-calendar' },
 ];
 
 const SMART: readonly Place[] = CategorySchema.options.map((category) => ({

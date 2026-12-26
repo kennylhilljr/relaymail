@@ -38,6 +38,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await app.press('r');
     await expect(app.composer).toBeVisible();
     expect(await problems(page)).toEqual([]);
+    await app.press('Escape');
+
+    await app.press('g', 'l');
+    for (const name of ['Month', 'Week', 'Day']) {
+      await page.getByRole('radio', { name }).click();
+      expect(await problems(page), `calendar by ${name}`).toEqual([]);
+    }
   });
 
   test(`the same goes for what models write in ${colorScheme} mode`, async ({ app, page, server }) => {

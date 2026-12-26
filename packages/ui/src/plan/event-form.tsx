@@ -14,6 +14,12 @@ export function EventForm({ initial }: { initial: CalendarEvent }) {
   const { actions } = useRuntime();
   const isSaved = useCollection('events').some(({ id }) => id === initial.id);
   const [event, setEvent] = useState(initial);
+  const [placed, setPlaced] = useState(initial);
+  // It was dragged in the calendar. What has been typed so far stays.
+  if (placed !== initial) {
+    setPlaced(initial);
+    setEvent({ ...event, startsAt: initial.startsAt, endsAt: initial.endsAt, allDay: initial.allDay });
+  }
   const { title, startsAt, endsAt, allDay, location, notes, threadId } = event;
   const change = (patch: Partial<CalendarEvent>) => setEvent({ ...event, ...patch });
 

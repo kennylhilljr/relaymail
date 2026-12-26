@@ -57,6 +57,18 @@ export function createPlanActions({ engine }: Services) {
     );
   }
 
+  /** Puts an event at the times it has here. The form follows if it shows the same event. */
+  async function place(event: CalendarEvent): Promise<void> {
+    await engine.save('events', [event]);
+    if (useUi.getState().editedEvent?.id === event.id) useUi.setState({ editedEvent: event });
+  }
+
+  /** The form is in the plan panel, so that has to be open. */
+  function openEvent(event: CalendarEvent): void {
+    showPlan();
+    useUi.setState({ editedEvent: event });
+  }
+
   return {
     addTasks,
     saveTask: (task: Task) => engine.save('tasks', [task]),
@@ -88,11 +100,27 @@ export function createPlanActions({ engine }: Services) {
     editEvent(event: CalendarEvent | null) {
       useUi.setState({ editedEvent: event });
     },
+    openEvent,
     /** Opens the form with a new event, for the conversation if there is one. */
-    planEvent(threadId: string | null = null) {
+    planEvent(threadId: string | null = null, startsAt = usefulStart(useUi.getState().planDay)) {
       const title = threadId === null ? '' : (engine.thread(threadId)?.subject ?? '');
-      showPlan();
-      useUi.setState({ editedEvent: newEvent(usefulStart(useUi.getState().planDay), { title, threadId }) });
+      openEvent(newEvent(startsAt, { title, threadId }));
+    },
+    planEventOn(day: number) {
+      openEvent(newEvent(usefulStart(day)));
+    },
+    planAllDay(day: number) {
+      openEvent(newEvent(day, { allDay: true, endsAt: addDays(day, 1) }));
+    },
+    /** For an event that was dragged to other times. */
+    async moveEvent(from: CalendarEvent, to: CalendarEvent) {
+      const moved = place(to);
+      // Offered right away, or a quick undo would take back the step before this one.
+      offerUndo('Event moved', async () => {
+        await moved;
+        await place(from);
+      });
+      await moved;
     },
     /** For mail dropped on a day in the calendar. */
     async eventsFromThreads(ids: readonly string[], day: number) {

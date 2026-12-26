@@ -13,7 +13,7 @@ type Screen = Pick<UiState, 'view' | 'searchIds' | 'searchText'>;
 type Inputs = readonly [readonly Thread[], FolderMap, Screen['view'], readonly string[], string, boolean];
 
 function compute([threads, folders, view, searchIds, searchText, splitInbox]: Inputs): readonly Thread[] {
-  if (view.kind === 'drafts' || view.kind === 'scheduled') return [];
+  if (view.kind === 'drafts' || view.kind === 'scheduled' || view.kind === 'calendar') return [];
   if (view.kind === 'search') {
     const byId = new Map(threads.map((thread) => [thread.id, thread]));
     const found = searchIds.flatMap((id) => byId.get(id) ?? []);

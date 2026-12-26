@@ -1,7 +1,8 @@
 import type { CalendarEvent, Draft, ThreadView } from '@relaymail/mail-core';
 import { create } from 'zustand';
 
-export type AppView = ThreadView | { kind: 'drafts' } | { kind: 'scheduled' } | { kind: 'search' };
+export type AppView =
+  ThreadView | { kind: 'drafts' } | { kind: 'scheduled' } | { kind: 'search' } | { kind: 'calendar' };
 export type PickerPage = 'commands' | 'snooze' | 'label' | 'move';
 export type SettingsPage = 'appearance' | 'mail' | 'accounts' | 'templates' | 'assistant' | 'models' | 'data';
 
@@ -45,7 +46,7 @@ export interface UiState {
   composers: readonly OpenComposer[];
   /** The panel for questions about mail is open. It covers the plan. */
   assistantOpen: boolean;
-  /** The day shown in the plan panel. Null means today, also after midnight. */
+  /** The day shown in the plan panel and the calendar. Null means today, also after midnight. */
   planDay: number | null;
   /** The event open in the event form, saved or new. */
   editedEvent: CalendarEvent | null;

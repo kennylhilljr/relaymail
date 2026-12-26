@@ -5,6 +5,7 @@ import {
   ArrowUp,
   AtSign,
   CalendarClock,
+  CalendarDays,
   CalendarPlus,
   CircleHelp,
   Clock,
@@ -443,6 +444,14 @@ export const COMMANDS: readonly Command[] = [
     run: goTo({ kind: 'scheduled' }),
   },
   { id: 'go-all', title: 'All mail', group: 'Go to', icon: Mail, keys: ['g a'], run: goTo({ kind: 'all' }) },
+  {
+    id: 'go-calendar',
+    title: 'Calendar',
+    group: 'Go to',
+    icon: CalendarDays,
+    keys: ['g l'],
+    run: goTo({ kind: 'calendar' }),
+  },
   ...CategorySchema.options.map((category): Command => ({
     id: `go-${category}`,
     title: CATEGORY_NAMES[category],

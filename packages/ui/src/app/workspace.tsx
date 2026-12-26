@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
 import { AssistantPanel } from '../ai/assistant-panel';
+import { CalendarPage } from '../calendar/calendar-page';
 import { cn } from '../lib/cn';
 import { ListPane } from '../list/list-pane';
 import { PlanPanel } from '../plan/plan-panel';
@@ -38,6 +39,7 @@ export function Workspace() {
   const planOpen = useSettings((settings) => settings.planOpen);
   const assistantOpen = useUi((ui) => ui.assistantOpen);
   const isReading = useUi((ui) => ui.reading);
+  const place = useUi((ui) => ui.view.kind);
   const sidebarOver = useUi((ui) => ui.sidebarOver);
   const isNarrow = useIsNarrow();
   const panelCovers = usePanelCovers();
@@ -52,7 +54,8 @@ export function Workspace() {
   }, [panelCovers]);
 
   let panes;
-  if (readingPane === 'off' || isNarrow) {
+  if (place === 'calendar') panes = <CalendarPage />;
+  else if (readingPane === 'off' || isNarrow) {
     panes = isReading ? <Reader showBack /> : <ListPane wide={!isNarrow} />;
   } else {
     const orientation = readingPane === 'right' ? 'horizontal' : 'vertical';

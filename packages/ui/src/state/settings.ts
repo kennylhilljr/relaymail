@@ -1,6 +1,7 @@
 import { LENGTHS, TONES, type Length, type Tone } from '@relaymail/ai-core';
 import { z } from 'zod';
 import { create } from 'zustand';
+import { CALENDAR_VIEWS } from '../calendar/days';
 
 export const UNDO_SECONDS = { min: 5, max: 30 };
 
@@ -14,6 +15,7 @@ export const SettingsSchema = z.object({
   sidebarOpen: z.boolean().catch(true),
   /** Open at first only where there is room for it next to both panes. */
   planOpen: z.boolean().catch(() => window.innerWidth >= 1360),
+  calendarView: z.enum(CALENDAR_VIEWS).catch('month'),
   closedSections: z.array(z.string()).catch([]),
   undoSeconds: z.number().int().min(UNDO_SECONDS.min).max(UNDO_SECONDS.max).catch(10),
   remoteImages: z.enum(['ask', 'show']).catch('ask'),

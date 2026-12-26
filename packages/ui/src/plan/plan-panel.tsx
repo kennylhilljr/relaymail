@@ -1,27 +1,20 @@
 import type { CalendarEvent } from '@relaymail/mail-core';
-import { Plus } from 'lucide-react';
+import { Maximize2, Plus } from 'lucide-react';
 import { useMemo, useState, type DragEvent } from 'react';
 import { useCollection } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
+import { daysOf } from '../calendar/days';
+import { keysOf } from '../commands/commands';
 import { Button } from '../components/ui/button';
 import { Calendar } from '../components/ui/calendar';
 import { IconButton } from '../components/ui/icon-button';
 import { cn } from '../lib/cn';
-import { DAY, daysBetween, formatDay, formatTime, startOfDay } from '../lib/format';
+import { formatDay, formatTime, startOfDay } from '../lib/format';
 import { useThreadDrop } from '../lib/thread-drag';
 import { useNow } from '../lib/use-now';
 import { useUi } from '../state/ui';
 import { EventForm } from './event-form';
 import { TaskList } from './task-list';
-
-/** Every day an event touches. One that ends at midnight doesn't touch the next day. */
-function daysOf({ startsAt, endsAt }: CalendarEvent): number[] {
-  const count = daysBetween(startsAt, Math.max(startsAt, endsAt - 1));
-  // Noon keeps clear of the hour that daylight saving adds or removes.
-  return Array.from({ length: count + 1 }, (_, index) =>
-    startOfDay(startOfDay(startsAt) + index * DAY + DAY / 2),
-  );
-}
 
 /** The day in the calendar that a drag is over. */
 function dayUnder(event: DragEvent): number | null {
@@ -114,6 +107,7 @@ export function PlanPanel({ className }: { className?: string }) {
   const events = useCollection('events');
   const editedEvent = useUi((ui) => ui.editedEvent);
   const planDay = useUi((ui) => ui.planDay);
+  const isInCalendar = useUi((ui) => ui.view.kind === 'calendar');
   const today = startOfDay(useNow());
   const day = planDay ?? today;
   return (
@@ -137,6 +131,16 @@ export function PlanPanel({ className }: { className?: string }) {
                 <Button size="sm" variant="ghost" onClick={() => useUi.setState({ planDay: null })}>
                   Today
                 </Button>
+              )}
+              {!isInCalendar && (
+                <IconButton
+                  label="Open the calendar"
+                  keys={keysOf('go-calendar')}
+                  size="icon-sm"
+                  onClick={() => actions.go({ kind: 'calendar' })}
+                >
+                  <Maximize2 />
+                </IconButton>
               )}
               <IconButton label="New event" size="icon-sm" onClick={() => actions.planEvent()}>
                 <Plus />
