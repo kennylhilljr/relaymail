@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { Dialog as Primitive } from 'radix-ui';
-import type { ComponentProps } from 'react';
+import { useRef, type ComponentProps } from 'react';
 import { cn } from '../../lib/cn';
 import { Button } from './button';
 
@@ -13,18 +13,26 @@ interface DialogContentProps extends Omit<ComponentProps<typeof Primitive.Conten
 }
 
 export function DialogContent({ title, bare = false, className, children, ...props }: DialogContentProps) {
+  const previous = useRef<Element | null>(null);
   return (
     <Primitive.Portal>
-      <Primitive.Overlay className="fixed inset-0 z-40 bg-black/35 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+      {/* As high as the content, so that one dialog can lie over another. */}
+      <Primitive.Overlay className="fixed inset-0 z-50 bg-black/35 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
       <Primitive.Content
         data-slot="dialog"
         aria-describedby={undefined}
+        onOpenAutoFocus={() => {
+          previous.current = document.activeElement;
+        }}
         onCloseAutoFocus={(event) => {
+          // Radix would look for the button that belongs to the dialog, but commands open these.
+          event.preventDefault();
           // What closed the dialog may already have moved the focus, for example to a new message.
-          if (document.activeElement !== document.body) event.preventDefault();
+          if (document.activeElement !== document.body) return;
+          if (previous.current instanceof HTMLElement) previous.current.focus({ preventScroll: true });
         }}
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-popover shadow-2xl duration-150 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-98',
+          'fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-popover shadow-2xl outline-none duration-150 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-98',
           className,
         )}
         {...props}

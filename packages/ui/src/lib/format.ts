@@ -24,9 +24,20 @@ export function startOfDay(ms: number): number {
   return new Date(ms).setHours(0, 0, 0, 0);
 }
 
+/** The same time on another day. Counting days works also when the clocks change in between. */
+export function addDays(ms: number, days: number): number {
+  const date = new Date(ms);
+  return date.setDate(date.getDate() + days);
+}
+
 /** Whole days from `from` to `to`. Rounding absorbs the hour that daylight saving adds or removes. */
 export function daysBetween(from: number, to: number): number {
   return Math.round((startOfDay(to) - startOfDay(from)) / DAY);
+}
+
+function formatDate(ms: number, now: number): string {
+  const sameYear = new Date(ms).getFullYear() === new Date(now).getFullYear();
+  return (sameYear ? monthDay : fullDate).format(ms);
 }
 
 /** For a list row: a time today, a weekday this week, a date before that. */
@@ -34,9 +45,7 @@ export function formatPast(ms: number, now: number): string {
   const days = daysBetween(ms, now);
   if (days === 0) return time.format(ms);
   if (days === 1) return 'Yesterday';
-  if (days > 1 && days < 7) return weekday.format(ms);
-  const sameYear = new Date(ms).getFullYear() === new Date(now).getFullYear();
-  return (sameYear ? monthDay : fullDate).format(ms);
+  return days > 1 && days < 7 ? weekday.format(ms) : formatDate(ms, now);
 }
 
 function dayName(ms: number, now: number): string {
@@ -44,7 +53,7 @@ function dayName(ms: number, now: number): string {
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   if (days === -1) return 'Yesterday';
-  return (days > 1 && days < 7 ? weekday : monthDay).format(ms);
+  return days > 1 && days < 7 ? weekday.format(ms) : formatDate(ms, now);
 }
 
 export const formatDue = dayName;
@@ -62,7 +71,9 @@ export function toInputTime(ms: number): string {
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kilobytes = bytes / 1024;
-  return kilobytes < 1024 ? `${Math.round(kilobytes)} KB` : `${(kilobytes / 1024).toFixed(1)} MB`;
+  if (kilobytes < 1024) return `${Math.round(kilobytes)} KB`;
+  const megabytes = kilobytes / 1024;
+  return megabytes < 1024 ? `${megabytes.toFixed(1)} MB` : `${(megabytes / 1024).toFixed(1)} GB`;
 }
 
 export function plural(count: number, one: string, many = `${one}s`): string {

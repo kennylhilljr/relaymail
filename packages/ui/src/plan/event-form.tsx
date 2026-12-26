@@ -7,12 +7,7 @@ import { Field } from '../components/field';
 import { Button } from '../components/ui/button';
 import { Input, Textarea } from '../components/ui/input';
 import { Switch } from '../components/ui/switch';
-import { daysBetween, startOfDay, toInputTime } from '../lib/format';
-
-function addDays(ms: number, days: number): number {
-  const date = new Date(ms);
-  return date.setDate(date.getDate() + days);
-}
+import { addDays, daysBetween, startOfDay, toInputTime } from '../lib/format';
 
 /** Give it the event's id as its React key. */
 export function EventForm({ initial }: { initial: CalendarEvent }) {

@@ -1,4 +1,4 @@
-import { displayName, isInInbox, type ChangeKind, type MailEngine } from '@relaymail/mail-core';
+import { displayName, isInInbox, type ChangeKind, type MailEngine, type Message } from '@relaymail/mail-core';
 import type { Platform } from '@relaymail/platform';
 import { toast } from 'sonner';
 import { useSettings } from '../state/settings';
@@ -60,8 +60,8 @@ function reportRefusals(engine: MailEngine): void {
   });
 }
 
-/** Sends due mail, wakes snoozed threads, fetches new mail and announces it. */
-function runMailLoop(engine: MailEngine, platform: Platform): void {
+/** Sends due mail, wakes snoozed threads, fetches new mail, has it sorted and announces it. */
+function runMailLoop({ engine, platform, sortArrivals }: BackgroundWork): void {
   const sync = () => {
     for (const id of engine.accounts.keys()) void engine.sync(id);
   };
@@ -71,7 +71,9 @@ function runMailLoop(engine: MailEngine, platform: Platform): void {
   window.addEventListener('online', sync);
   engine.subscribe(({ arrived }) => {
     const [first, ...more] = arrived;
-    if (!first || !useSettings.getState().notifications) return;
+    if (!first) return;
+    void sortArrivals(arrived);
+    if (!useSettings.getState().notifications) return;
     void platform.notify(
       more.length === 0
         ? { title: displayName(first.from), body: first.subject }
@@ -83,24 +85,29 @@ function runMailLoop(engine: MailEngine, platform: Platform): void {
   });
 }
 
-export function startBackgroundWork(
-  { engine, platform }: { engine: MailEngine; platform: Platform },
-  reloadSettings: () => void,
-): void {
+interface BackgroundWork {
+  engine: MailEngine;
+  platform: Platform;
+  sortArrivals: (messages: readonly Message[]) => Promise<void>;
+  reloadSettings: () => void;
+}
+
+export function startBackgroundWork(work: BackgroundWork): void {
+  const { engine, platform, reloadSettings } = work;
   shareWithOtherTabs(engine, reloadSettings);
   reportUnread(engine, platform);
   reportRefusals(engine);
-  const work = async () => {
+  const run = async () => {
     // Whoever had the lock is gone, so a message that was still on its way was cut off.
     await engine.outbox.recover();
-    runMailLoop(engine, platform);
+    runMailLoop(work);
     return new Promise(() => undefined);
   };
   // Only one tab holds the lock, so a message is never sent twice. When that tab closes, the next one takes over.
   void navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
-    if (!lock) return void navigator.locks.request(LOCK, work);
+    if (!lock) return void navigator.locks.request(LOCK, run);
     // Nobody else had it, so no other tab is open and nobody misses these files.
     await engine.removeLostFiles().catch(() => undefined);
-    return work();
+    return run();
   });
 }

@@ -2,6 +2,7 @@ import type { Platform } from '@relaymail/platform';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Suspense, use, useEffect } from 'react';
 import { toast, Toaster } from 'sonner';
+import { ConsentDialog } from '../ai/consent-dialog';
 import { CommandDialog } from '../commands/command-dialog';
 import { ShortcutsDialog } from '../commands/shortcuts-dialog';
 import { TooltipProvider } from '../components/ui/tooltip';
@@ -75,6 +76,7 @@ function Main({ platform }: { platform: Platform }) {
           <CommandDialog />
           <ShortcutsDialog />
           <SettingsDialog />
+          <ConsentDialog />
           <Toaster theme={isDark ? 'dark' : 'light'} position="bottom-left" />
         </TooltipProvider>
       </QueryClientProvider>

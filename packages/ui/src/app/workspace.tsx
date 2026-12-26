@@ -1,11 +1,12 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
+import { AssistantPanel } from '../ai/assistant-panel';
 import { cn } from '../lib/cn';
 import { ListPane } from '../list/list-pane';
 import { PlanPanel } from '../plan/plan-panel';
 import { Reader } from '../reader/reader';
 import { Sidebar } from '../sidebar/sidebar';
-import { useIsNarrow } from '../state/layout';
+import { useIsNarrow, usePanelCovers } from '../state/layout';
 import { updateSettings, useSettings } from '../state/settings';
 import { useUi } from '../state/ui';
 import { TopBar } from './top-bar';
@@ -35,14 +36,20 @@ export function Workspace() {
   const readingPane = useSettings((settings) => settings.readingPane);
   const sidebarOpen = useSettings((settings) => settings.sidebarOpen);
   const planOpen = useSettings((settings) => settings.planOpen);
+  const assistantOpen = useUi((ui) => ui.assistantOpen);
   const isReading = useUi((ui) => ui.reading);
   const sidebarOver = useUi((ui) => ui.sidebarOver);
   const isNarrow = useIsNarrow();
-  useEffect(() => {
-    // The calendar would cover the mail, so it stays closed until the user asks for it again.
-    if (isNarrow) updateSettings({ planOpen: false });
-    else useUi.setState({ sidebarOver: false });
+  const panelCovers = usePanelCovers();
+  useLayoutEffect(() => {
+    if (!isNarrow) useUi.setState({ sidebarOver: false });
   }, [isNarrow]);
+  useLayoutEffect(() => {
+    if (!panelCovers) return;
+    // Both stay closed until the user asks for one again.
+    updateSettings({ planOpen: false });
+    useUi.setState({ assistantOpen: false });
+  }, [panelCovers]);
 
   let panes;
   if (readingPane === 'off' || isNarrow) {
@@ -51,6 +58,7 @@ export function Workspace() {
     const orientation = readingPane === 'right' ? 'horizontal' : 'vertical';
     panes = <SplitPanes key={orientation} orientation={orientation} />;
   }
+  const panelStyle = panelCovers ? 'absolute inset-y-0 right-0 z-20 shadow-2xl' : '';
   return (
     <div className="relative flex h-dvh">
       <Sidebar iconOnly={isNarrow ? !sidebarOver : !sidebarOpen} isOver={isNarrow && sidebarOver} />
@@ -58,7 +66,11 @@ export function Workspace() {
         <TopBar />
         <div className="relative flex min-h-0 flex-1">
           <main className="min-w-0 flex-1">{panes}</main>
-          {planOpen && <PlanPanel className={isNarrow ? 'absolute inset-y-0 right-0 z-20 shadow-2xl' : ''} />}
+          {assistantOpen ? (
+            <AssistantPanel className={panelStyle} />
+          ) : (
+            planOpen && <PlanPanel className={panelStyle} />
+          )}
         </div>
       </div>
     </div>

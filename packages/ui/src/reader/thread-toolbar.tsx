@@ -16,6 +16,7 @@ import {
   Tag,
   Trash2,
 } from 'lucide-react';
+import { AssistantMenu } from '../ai/assistant-menu';
 import { useFolders } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { useVisibleThreads } from '../app/visible-threads';
@@ -45,7 +46,7 @@ export function ThreadToolbar({ thread, showBack }: { thread: Thread; showBack: 
     <div
       role="toolbar"
       aria-label="Conversation"
-      className="@container flex h-11 shrink-0 items-center gap-0.5 border-b px-2.5"
+      className="@container flex min-h-11 shrink-0 flex-wrap items-center gap-0.5 border-b px-2.5 max-sm:gap-0"
     >
       {showBack && (
         <IconButton
@@ -82,7 +83,7 @@ export function ThreadToolbar({ thread, showBack }: { thread: Thread; showBack: 
       <IconButton size="icon-sm" label="Snooze" keys={keysOf('snooze')} onClick={pick('snooze')}>
         <Clock />
       </IconButton>
-      <span aria-hidden className="mx-1 h-4 w-px bg-border" />
+      <span aria-hidden className="mx-1 h-4 w-px bg-border @max-xs:hidden" />
       <IconButton size="icon-sm" label="Label" keys={keysOf('label')} onClick={pick('label')}>
         <Tag />
       </IconButton>
@@ -106,6 +107,7 @@ export function ThreadToolbar({ thread, showBack }: { thread: Thread; showBack: 
       >
         <ListTodo />
       </IconButton>
+      <AssistantMenu threadId={thread.id} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <IconButton size="icon-sm" label="More">

@@ -1,11 +1,8 @@
-import { eventKey, keyIsTaken } from '../lib/keys';
+import { eventKey, isComposing, keyIsTaken } from '../lib/keys';
 import { useUi } from '../state/ui';
 import { COMMANDS, type Command } from './commands';
 
 const SEQUENCE_TIMEOUT = 1000;
-
-/** The key works on a character that isn't finished, for example in Japanese. Safari only says so with code 229. */
-const isComposing = (event: KeyboardEvent) => event.isComposing || event.keyCode === 229;
 
 /** Turns key presses into commands, including sequences such as "g i". */
 export function createShortcutHandler(run: (command: Command) => void): (event: KeyboardEvent) => void {

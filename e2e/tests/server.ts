@@ -1,4 +1,6 @@
 import type { Route } from '@playwright/test';
+import { STATUS_HEADER, type DEFAULT_HOST_POLICY, type PageRequest } from '@relaymail/ai-core/host';
+import { CLOUD_STREAMS } from '@relaymail/ai-core/testing';
 
 export const google = {
   id: 'gmail-1',
@@ -105,6 +107,14 @@ export class FakeServer {
   delivery: Promise<void> | null = null;
   /** The messages it was asked to send. */
   sent: SentMessage[] = [];
+  /** The AI settings it knows. */
+  policy: typeof DEFAULT_HOST_POLICY | null = null;
+  /** The keys it has, by provider. */
+  readonly keys = new Map<string, string>();
+  /** What it passed on to cloud providers. */
+  readonly sentToCloud: PageRequest[] = [];
+  /** What every cloud model writes. */
+  cloudText = 'A text from the cloud.';
 
   async answer(route: Route): Promise<void> {
     const request = route.request();
@@ -126,6 +136,7 @@ export class FakeServer {
       if (password !== 'right') return json({ error: { code: 'sign-in-needed', message } });
       return json({ account: { id: 'imap-1', provider: 'imap', name, email, signature: '', servers } });
     }
+    if (pathname.startsWith('/api/ai/')) return this.answerAi(route, pathname.split('/').slice(3));
     if (request.method() === 'DELETE') return json({ ok: true });
     if (this.isSignedOut) {
       return json({ error: { code: 'sign-in-needed', message: 'Google no longer accepts this sign-in.' } });
@@ -148,5 +159,40 @@ export class FakeServer {
     // Every file is this picture.
     if (operation === 'attachment') return json({ base64: PIXEL });
     return json(firstPage(accountId, this.letters));
+  }
+
+  /** Never has an Ollama within its reach, so the page looks for one on its own computer. */
+  private async answerAi(route: Route, [part, name = '']: string[]): Promise<void> {
+    const request = route.request();
+    const isReading = request.method() === 'GET';
+    if (part === 'policy') {
+      if (isReading) return route.fulfill({ json: { policy: this.policy } });
+      this.policy = request.postDataJSON() as typeof DEFAULT_HOST_POLICY;
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (part === 'keys') {
+      if (isReading) return route.fulfill({ json: { problem: null, saved: [...this.keys.keys()] } });
+      if (request.method() === 'DELETE') this.keys.delete(name);
+      else this.keys.set(name, (request.postDataJSON() as { key: string }).key);
+      return route.fulfill({ json: { ok: true } });
+    }
+    const wanted = request.postDataJSON() as PageRequest;
+    const { provider } = wanted;
+    const refuse = (code: string) => route.fulfill({ json: { error: { code, message: code } } });
+    if (provider === 'ollama') return refuse('unreachable');
+    if (this.policy?.localOnly) return refuse('local-only');
+    if (!this.keys.has(provider)) return refuse('no-key');
+    this.sentToCloud.push(wanted);
+    const pass = async (status: number, answer: Response) =>
+      route.fulfill({
+        headers: { [STATUS_HEADER]: String(status), 'content-type': 'application/octet-stream' },
+        body: await answer.text(),
+      });
+    if (this.keys.get(provider) === 'wrong') {
+      return pass(401, Response.json({ error: { message: 'This key is not valid.' } }));
+    }
+    if (wanted.method === 'GET') return pass(200, Response.json({ data: [{ id: 'claude-haiku-5-5' }] }));
+    const half = Math.ceil(this.cloudText.length / 2);
+    return pass(200, CLOUD_STREAMS[provider](this.cloudText.slice(0, half), this.cloudText.slice(half)));
   }
 }

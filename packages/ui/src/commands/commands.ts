@@ -10,6 +10,7 @@ import {
   Clock,
   Command as CommandIcon,
   CornerUpLeft,
+  Cpu,
   Forward,
   FolderInput,
   Inbox,
@@ -19,6 +20,8 @@ import {
   Mail,
   MailOpen,
   MailPlus,
+  MessageCircleQuestionMark,
+  MessageSquareReply,
   Monitor,
   Moon,
   Newspaper,
@@ -32,21 +35,25 @@ import {
   Reply,
   ReplyAll,
   Rows3,
+  ScrollText,
   Search,
   Send,
   Settings,
+  ShieldCheck,
   Star,
   Sun,
   Tag,
+  Tags,
   Trash2,
   Undo2,
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { openSettings } from '../ai/models';
 import { focusedComposerId } from '../app/compose-actions';
 import type { Runtime } from '../app/runtime';
 import { CATEGORY_NAMES } from '../lib/format';
-import { toggleSidebar } from '../state/layout';
+import { togglePlan, toggleSidebar } from '../state/layout';
 import { updateSettings, useSettings } from '../state/settings';
 import { INBOX, useUi, type AppView, type UiState } from '../state/ui';
 
@@ -87,6 +94,18 @@ const goTo = (view: AppView) => (runtime: Runtime) => runtime.actions.go(view);
 export function focusSearch(): void {
   document.getElementById('mail-search')?.focus();
 }
+
+/** Opens the panel for questions. Its field takes the focus by itself when it is new. */
+export function askAboutMail(): void {
+  useUi.setState({ assistantOpen: true });
+  document.getElementById('assistant-question')?.focus();
+}
+
+/** For what a model writes about the open conversation. */
+const withActive = (run: (threadId: string, runtime: Runtime) => unknown) => (runtime: Runtime) => {
+  const { activeId } = useUi.getState();
+  if (activeId) void run(activeId, runtime);
+};
 
 /**
  * Every keyboard shortcut in the app. The palette and the shortcut list are drawn from here, so a command added
@@ -225,6 +244,31 @@ export const COMMANDS: readonly Command[] = [
     run: ({ actions }) => actions.planEvent(useUi.getState().activeId),
   },
   {
+    id: 'summarize',
+    title: 'Summarize',
+    group: 'Conversation',
+    icon: ScrollText,
+    keys: ['i'],
+    when: canAnswer,
+    run: withActive((id, { actions }) => actions.openSummary(id)),
+  },
+  {
+    id: 'action-items',
+    title: 'Find action items',
+    group: 'Conversation',
+    icon: ListChecks,
+    when: canAnswer,
+    run: withActive((id, { actions }) => actions.openActionItems(id)),
+  },
+  {
+    id: 'sort-ai',
+    title: 'Sort with AI',
+    group: 'Conversation',
+    icon: Tags,
+    when: hasTarget,
+    run: ({ actions }) => actions.sortWithAi(),
+  },
+  {
     id: 'select',
     title: 'Select or deselect',
     group: 'Conversation',
@@ -312,6 +356,14 @@ export const COMMANDS: readonly Command[] = [
     run: ({ actions }) => actions.forward(),
   },
   {
+    id: 'suggest',
+    title: 'Suggest replies',
+    group: 'Write',
+    icon: MessageSquareReply,
+    when: canAnswer,
+    run: withActive((id, { actions }) => actions.openSuggestions(id)),
+  },
+  {
     id: 'send',
     title: 'Send the message you are writing',
     group: 'Write',
@@ -347,6 +399,14 @@ export const COMMANDS: readonly Command[] = [
     keys: ['/'],
     keyOnly: true,
     run: focusSearch,
+  },
+  {
+    id: 'ask',
+    title: 'Ask about your mail',
+    group: 'Go to',
+    icon: MessageCircleQuestionMark,
+    keys: ['q'],
+    run: askAboutMail,
   },
   { id: 'go-inbox', title: 'Inbox', group: 'Go to', icon: Inbox, keys: ['g i'], run: goTo(INBOX) },
   {
@@ -434,6 +494,20 @@ export const COMMANDS: readonly Command[] = [
     run: ({ actions }) => actions.showAccounts(),
   },
   {
+    id: 'models',
+    title: 'Set up AI models',
+    group: 'App',
+    icon: Cpu,
+    run: () => openSettings('models'),
+  },
+  {
+    id: 'local-only',
+    title: 'Switch Local-Only Mode on or off',
+    group: 'App',
+    icon: ShieldCheck,
+    run: ({ actions }) => actions.toggleLocalOnly(),
+  },
+  {
     id: 'sync',
     title: 'Check for new mail',
     group: 'App',
@@ -469,7 +543,7 @@ export const COMMANDS: readonly Command[] = [
     group: 'View',
     icon: PanelRight,
     keys: [']'],
-    run: () => updateSettings({ planOpen: !useSettings.getState().planOpen }),
+    run: togglePlan,
   },
   {
     id: 'pane-right',

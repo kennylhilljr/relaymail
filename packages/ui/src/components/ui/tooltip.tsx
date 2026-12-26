@@ -14,7 +14,15 @@ interface TooltipProps extends Pick<ComponentProps<typeof Primitive.Content>, 's
 export function Tooltip({ label, keys, side = 'bottom', children }: TooltipProps) {
   return (
     <Primitive.Root>
-      <Primitive.Trigger asChild>{children}</Primitive.Trigger>
+      <Primitive.Trigger
+        asChild
+        // A menu gives the focus back to its button when it closes. That is no reason to explain the button again.
+        onFocus={(event) => {
+          if (!event.currentTarget.matches(':focus-visible')) event.preventDefault();
+        }}
+      >
+        {children}
+      </Primitive.Trigger>
       <Primitive.Portal>
         <Primitive.Content
           side={side}

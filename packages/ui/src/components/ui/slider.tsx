@@ -5,10 +5,12 @@ import { cn } from '../../lib/cn';
 type SliderProps = Omit<ComponentProps<typeof Primitive.Root>, 'value' | 'onValueChange'> & {
   label: string;
   value: number;
+  /** What the value stands for, when the number alone says nothing. */
+  valueText?: string;
   onValueChange: (value: number) => void;
 };
 
-export function Slider({ label, value, onValueChange, className, ...props }: SliderProps) {
+export function Slider({ label, value, valueText, onValueChange, className, ...props }: SliderProps) {
   return (
     <Primitive.Root
       data-slot="slider"
@@ -22,6 +24,7 @@ export function Slider({ label, value, onValueChange, className, ...props }: Sli
       </Primitive.Track>
       <Primitive.Thumb
         aria-label={label}
+        aria-valuetext={valueText}
         className="block size-4 rounded-full border border-input bg-white shadow-sm"
       />
     </Primitive.Root>

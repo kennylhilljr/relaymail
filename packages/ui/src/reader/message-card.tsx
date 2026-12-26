@@ -96,7 +96,7 @@ export function MessageCard({ message, hiddenIn, isOpen, onToggle }: MessageCard
           className="flex h-12 w-full items-center gap-3 px-5 text-left hover:bg-muted"
         >
           <Avatar person={from} className="size-7 text-[11px]" />
-          <span className="w-32 shrink-0 truncate font-medium">{name}</span>
+          <span className="w-32 truncate font-medium">{name}</span>
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{text.slice(0, 200)}</span>
           {place}
           <MessageTime sentAt={sentAt} />
@@ -106,9 +106,10 @@ export function MessageCard({ message, hiddenIn, isOpen, onToggle }: MessageCard
   }
   return (
     <article data-open className="border-t px-5 pt-3.5 pb-5">
-      <header className="flex items-start gap-3">
+      {/* Without room for both, the date and the buttons go below the names. */}
+      <header className="flex flex-wrap items-start gap-x-3">
         <Avatar person={from} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-40 flex-1">
           <h3>
             <button
               type="button"
@@ -125,7 +126,7 @@ export function MessageCard({ message, hiddenIn, isOpen, onToggle }: MessageCard
           </h3>
           <Delivery message={message} mine={mine} />
         </div>
-        <div className="flex h-7 shrink-0 items-center">
+        <div className="ml-auto flex h-7 shrink-0 items-center">
           <span className="mr-1.5 flex items-center gap-2">
             {place}
             <MessageTime sentAt={sentAt} />

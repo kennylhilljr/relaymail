@@ -1,10 +1,11 @@
-import { CalendarCheck, Keyboard, Search, Settings, X } from 'lucide-react';
+import { CalendarCheck, Keyboard, Search, Settings, Sparkles, X } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { keysOf } from '../commands/commands';
 import { IconButton } from '../components/ui/icon-button';
 import { Kbd } from '../components/ui/kbd';
 import { useThreadDrop } from '../lib/thread-drag';
-import { updateSettings, useSettings } from '../state/settings';
+import { togglePlan } from '../state/layout';
+import { useSettings } from '../state/settings';
 import { useUi } from '../state/ui';
 import { useRuntime } from './runtime-context';
 
@@ -81,18 +82,27 @@ function SearchBox() {
 
 export function TopBar() {
   const { actions } = useRuntime();
-  const planOpen = useSettings((settings) => settings.planOpen);
+  const assistantOpen = useUi((ui) => ui.assistantOpen);
+  const planOpen = useSettings((settings) => settings.planOpen) && !assistantOpen;
   const { isOver, dropProps } = useThreadDrop((ids) => void actions.tasksFromThreads(ids));
   return (
     <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-3 border-b px-3">
       <SearchBox />
       <div className="ml-auto flex items-center gap-0.5">
         <IconButton
+          label="Assistant"
+          keys={keysOf('ask')}
+          aria-pressed={assistantOpen}
+          onClick={() => useUi.setState({ assistantOpen: !assistantOpen })}
+        >
+          <Sparkles />
+        </IconButton>
+        <IconButton
           label="Calendar and tasks"
           keys={keysOf('plan')}
           aria-pressed={planOpen}
           className={isOver ? 'outline-2 outline-ring' : undefined}
-          onClick={() => updateSettings({ planOpen: !planOpen })}
+          onClick={togglePlan}
           {...dropProps}
         >
           <CalendarCheck />

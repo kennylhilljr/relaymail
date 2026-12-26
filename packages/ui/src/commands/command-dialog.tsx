@@ -1,5 +1,5 @@
 import type { Folder, FolderMap } from '@relaymail/mail-core';
-import { Check, Clock, Folder as FolderIcon, Inbox, Search } from 'lucide-react';
+import { Check, Clock, Folder as FolderIcon, Inbox, MessageCircleQuestionMark, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { targetIds } from '../app/mail-actions';
@@ -128,6 +128,13 @@ function CommandsPage() {
             >
               <Search aria-hidden />
               <span className="truncate">Search mail for “{text.trim()}”</span>
+            </CommandItem>
+            <CommandItem
+              value={`ask about your mail ${text}`}
+              onSelect={() => run(() => runtime.actions.askMail(text))}
+            >
+              <MessageCircleQuestionMark aria-hidden />
+              <span className="truncate">Ask about your mail: “{text.trim()}”</span>
             </CommandItem>
           </CommandGroup>
         )}

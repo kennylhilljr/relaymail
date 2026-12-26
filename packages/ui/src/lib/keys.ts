@@ -31,6 +31,9 @@ export function eventKey(event: KeyboardEvent): string | null {
   return `${mod ? 'mod+' : ''}${mod && event.shiftKey ? 'shift+' : ''}${key}`;
 }
 
+/** The key works on a character that isn't finished, for example in Japanese. Safari only says so with code 229. */
+export const isComposing = (event: KeyboardEvent) => event.isComposing || event.keyCode === 229;
+
 const TEXT_FIELDS =
   'input:not([type=checkbox], [type=radio], [type=button], [type=range]), textarea, select, [contenteditable]:not([contenteditable=false])';
 /** These have keyboard behavior of their own. */

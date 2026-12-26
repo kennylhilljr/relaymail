@@ -1,6 +1,6 @@
 import { newId, type CalendarEvent, type Task } from '@relaymail/mail-core';
-import { formatDay, startOfDay } from '../lib/format';
-import { updateSettings } from '../state/settings';
+import { addDays, formatDay, startOfDay } from '../lib/format';
+import { showPlan } from '../state/layout';
 import { useUi } from '../state/ui';
 import { targetIds } from './mail-actions';
 import type { Services } from './runtime';
@@ -47,6 +47,16 @@ export function createPlanActions({ engine }: Services) {
     return tasks;
   }
 
+  /** Says what was added, and lets the user take it back. */
+  function offerRemoval(kind: 'tasks' | 'events', items: readonly { id: string }[], text: string): void {
+    offerUndo(text, () =>
+      engine.remove(
+        kind,
+        items.map(({ id }) => id),
+      ),
+    );
+  }
+
   return {
     addTasks,
     saveTask: (task: Task) => engine.save('tasks', [task]),
@@ -58,13 +68,22 @@ export function createPlanActions({ engine }: Services) {
       const threads = ids.flatMap((id) => engine.thread(id) ?? []);
       if (threads.length === 0) return;
       const tasks = await addTasks(threads.map(({ id, subject }) => ({ title: subject, threadId: id })));
-      updateSettings({ planOpen: true });
-      offerUndo(tasks.length === 1 ? 'Added to your tasks' : `${tasks.length} tasks added`, () =>
-        engine.remove(
-          'tasks',
-          tasks.map((task) => task.id),
-        ),
+      showPlan();
+      offerRemoval(
+        'tasks',
+        tasks,
+        tasks.length === 1 ? 'Added to your tasks' : `${tasks.length} tasks added`,
       );
+    },
+    /** Adds something that a conversation asks for. The plan stays closed, because the user is still reading. */
+    async addThreadTask(threadId: string, title: string, dueAt: number | null) {
+      offerRemoval('tasks', await addTasks([{ title, threadId, dueAt }]), 'Added to your tasks');
+    },
+    async addThreadEvent(threadId: string, title: string, day: number) {
+      const event = newEvent(day, { title, threadId, allDay: true, endsAt: addDays(day, 1) });
+      await engine.save('events', [event]);
+      useUi.setState({ planDay: day });
+      offerRemoval('events', [event], `Added to ${formatDay(day)}`);
     },
     editEvent(event: CalendarEvent | null) {
       useUi.setState({ editedEvent: event });
@@ -72,7 +91,7 @@ export function createPlanActions({ engine }: Services) {
     /** Opens the form with a new event, for the conversation if there is one. */
     planEvent(threadId: string | null = null) {
       const title = threadId === null ? '' : (engine.thread(threadId)?.subject ?? '');
-      updateSettings({ planOpen: true });
+      showPlan();
       useUi.setState({ editedEvent: newEvent(usefulStart(useUi.getState().planDay), { title, threadId }) });
     },
     /** For mail dropped on a day in the calendar. */
@@ -83,12 +102,7 @@ export function createPlanActions({ engine }: Services) {
       );
       await engine.save('events', events);
       useUi.setState({ planDay: day });
-      offerUndo(`Added to ${formatDay(day)}`, () =>
-        engine.remove(
-          'events',
-          events.map((event) => event.id),
-        ),
-      );
+      offerRemoval('events', events, `Added to ${formatDay(day)}`);
     },
     async saveEvent(event: CalendarEvent) {
       await engine.save('events', [event]);

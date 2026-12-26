@@ -1,7 +1,9 @@
 import { byDate, CategorySchema, type Category, type Message, type Thread } from '@relaymail/mail-core';
-import { ChevronDown, Clock, EyeOff, Forward, Pencil, Reply, ReplyAll } from 'lucide-react';
+import { ChevronDown, Clock, EyeOff, Forward, Pencil, Reply, ReplyAll, Sparkles } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { useCollection, useConversation, useFolders, useLabels } from '../app/queries';
+import { ReplySuggestions } from '../ai/reply-suggestions';
+import { SummaryBar, ThreadCards } from '../ai/thread-cards';
+import { useCollection, useConversation, useFolders, useLabels, useMyEmails } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { LabelChip } from '../components/tinted';
 import { Button } from '../components/ui/button';
@@ -13,8 +15,10 @@ import {
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
 import { Composer } from '../composer/composer';
+import { focusAround } from '../lib/focus';
 import { CATEGORY_NAMES, formatUpcoming, plural } from '../lib/format';
 import { useNow } from '../lib/use-now';
+import { useReplies } from '../state/ai';
 import { useFrameHeights } from '../state/frame-heights';
 import { useUi } from '../state/ui';
 import { MessageCard } from './message-card';
@@ -40,7 +44,9 @@ function CategoryMenu({ thread }: { thread: Thread }) {
         <ChevronDown className="size-3" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuLabel>Smart category</DropdownMenuLabel>
+        <DropdownMenuLabel>
+          {thread.sortedBy === 'ai' ? 'Smart category, picked by AI' : 'Smart category'}
+        </DropdownMenuLabel>
         {CategorySchema.options.map((category) => (
           <DropdownMenuCheckboxItem
             key={category}
@@ -55,9 +61,16 @@ function CategoryMenu({ thread }: { thread: Thread }) {
   );
 }
 
-/** What comes after the last message: the open reply, a saved one, or the buttons to start one. */
-function Answer({ threadId }: { threadId: string }) {
+interface AnswerProps {
+  threadId: string;
+  messages: readonly Message[];
+}
+
+/** What comes after the last message: the open reply, a saved one, or suggestions and the buttons to start one. */
+function Answer({ threadId, messages }: AnswerProps) {
   const { actions } = useRuntime();
+  const mine = useMyEmails();
+  const hasSuggestions = useReplies((jobs) => threadId in jobs);
   const composer = useUi((ui) =>
     ui.composers.find(({ place, draft }) => place === 'thread' && draft.threadId === threadId),
   );
@@ -82,18 +95,34 @@ function Answer({ threadId }: { threadId: string }) {
       </div>
     );
   }
+  const latest = messages.at(-1);
+  const isWaiting = latest !== undefined && !mine.has(latest.from.email.toLowerCase());
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button variant="outline" onClick={() => void actions.reply('reply')}>
-        <Reply aria-hidden /> Reply
-      </Button>
-      <Button variant="outline" onClick={() => void actions.reply('reply-all')}>
-        <ReplyAll aria-hidden /> Reply to all
-      </Button>
-      <Button variant="outline" onClick={() => void actions.forward()}>
-        <Forward aria-hidden /> Forward
-      </Button>
-    </div>
+    <>
+      <ReplySuggestions threadId={threadId} messages={messages} />
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => void actions.reply('reply')}>
+          <Reply aria-hidden /> Reply
+        </Button>
+        <Button variant="outline" onClick={() => void actions.reply('reply-all')}>
+          <ReplyAll aria-hidden /> Reply to all
+        </Button>
+        <Button variant="outline" onClick={() => void actions.forward()}>
+          <Forward aria-hidden /> Forward
+        </Button>
+        {isWaiting && !hasSuggestions && (
+          <Button
+            variant="ghost"
+            onClick={({ currentTarget }) => {
+              focusAround(currentTarget);
+              void actions.suggestAnswers(threadId);
+            }}
+          >
+            <Sparkles aria-hidden /> Suggest replies
+          </Button>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -145,9 +174,9 @@ export function Conversation({ thread, showBack }: ConversationProps) {
   useLayoutEffect(() => {
     const body = scroller.current;
     if (!body || !isShown) return;
-    // An answer can be started from the list, and then it has to be on screen.
-    const composer = body.querySelector('[data-composer]');
-    if (composer) return composer.scrollIntoView({ block: 'nearest' });
+    // An answer or a summary can be started from the list, and then it has to be on screen.
+    const started = body.querySelector('[data-composer]') ?? body.querySelector('[data-ai-card]');
+    if (started) return started.scrollIntoView({ block: 'nearest' });
     // Skips the messages that are folded. Without any, the subject is the place to start.
     const first = body.querySelector<HTMLElement>('article[data-open]');
     if (first?.previousElementSibling?.matches('article')) body.scrollTop = first.offsetTop;
@@ -165,7 +194,9 @@ export function Conversation({ thread, showBack }: ConversationProps) {
   return (
     <div className="flex h-full flex-col">
       <ThreadToolbar thread={thread} showBack={showBack} />
+      <SummaryBar thread={thread} />
       <div
+        id="conversation"
         ref={scroller}
         role="region"
         aria-label="Conversation"
@@ -213,6 +244,7 @@ export function Conversation({ thread, showBack }: ConversationProps) {
             </Button>
           </div>
         )}
+        <ThreadCards threadId={thread.id} messages={messages ?? []} />
         {/* Not "invisible", because an answer that is opened with the conversation takes the focus. */}
         <div className={isShown ? undefined : 'opacity-0'}>
           {listed?.map((message) => {
@@ -230,7 +262,7 @@ export function Conversation({ thread, showBack }: ConversationProps) {
           })}
           {isLoaded && (
             <div className="border-t px-5 py-4">
-              <Answer threadId={thread.id} />
+              <Answer threadId={thread.id} messages={messages} />
             </div>
           )}
         </div>

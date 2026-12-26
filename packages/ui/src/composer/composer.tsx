@@ -6,6 +6,7 @@ import {
   Maximize2,
   Minus,
   Paperclip,
+  Sparkles,
   SquareArrowOutUpRight,
   StickyNote,
   Trash2,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { WritingBar, WrittenText } from '../ai/writing-bar';
 import { useAccounts, useCollection } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { Button } from '../components/ui/button';
@@ -31,7 +33,9 @@ import { cn } from '../lib/cn';
 import { formatSize, plural } from '../lib/format';
 import { fileIcon } from '../reader/attachments';
 import { HtmlPreview, useInlineImages } from '../reader/html-body';
+import { closeJob, useWriting } from '../state/ai';
 import { useUi, type OpenComposer } from '../state/ui';
+import { textOfDraft } from './draft-text';
 import { FormatBar } from './format-bar';
 import { insertImages, useMailEditor } from './mail-editor';
 import { withoutSignature } from './new-draft';
@@ -206,6 +210,8 @@ export function Composer({ composer }: { composer: OpenComposer }) {
   const { actions } = useRuntime();
   const accounts = useAccounts();
   const [isOver, setIsOver] = useState(false);
+  // An answer that moves into a window keeps the text that a model is writing for it.
+  const [isWriting, setIsWriting] = useState(() => id in useWriting.getState());
   const files = useRef<HTMLInputElement>(null);
   const images = useRef<HTMLInputElement>(null);
   const isWindow = place === 'window';
@@ -235,6 +241,12 @@ export function Composer({ composer }: { composer: OpenComposer }) {
     const picked = [...(event.target.files ?? [])];
     event.target.value = '';
     return picked;
+  };
+  const toggleWriting = () => {
+    if (isWriting) closeJob(useWriting, id);
+    // It starts from what is in the message, so without any text that is the place to go.
+    else if (textOfDraft(draft.html, signature) === '') editor.commands.focus('start');
+    setIsWriting(!isWriting);
   };
   const onDrop = (event: DragEvent) => {
     setIsOver(false);
@@ -328,6 +340,7 @@ export function Composer({ composer }: { composer: OpenComposer }) {
         )}
         <div className={cn('px-4 py-3', isWindow ? 'min-h-0 flex-1 overflow-y-auto' : 'min-h-36')}>
           <EditorContent editor={editor} />
+          <WrittenText draftId={id} />
           <QuotedText draft={draft} change={change} />
         </div>
         <FileList draft={draft} change={change} />
@@ -345,23 +358,42 @@ export function Composer({ composer }: { composer: OpenComposer }) {
             )}
           </div>
         )}
+        {isWriting && (
+          <WritingBar
+            draft={draft}
+            signature={signature}
+            editor={editor}
+            onClose={() => setIsWriting(false)}
+          />
+        )}
         <footer className="flex shrink-0 flex-wrap items-center gap-1 border-t px-3 py-2">
           <SendControls draftId={id} />
           <span className="ml-1.5" />
           <FormatBar editor={editor} />
           <span aria-hidden className="mx-1 h-4 w-px bg-border" />
-          <IconButton label="Attach files" side="top" size="icon-sm" onClick={() => files.current?.click()}>
-            <Paperclip />
-          </IconButton>
-          <IconButton
-            label="Insert a picture"
-            side="top"
-            size="icon-sm"
-            onClick={() => images.current?.click()}
-          >
-            <ImagePlus />
-          </IconButton>
-          <TemplateMenu editor={editor} draft={draft} signature={signature} />
+          <div className="flex">
+            <IconButton label="Attach files" side="top" size="icon-sm" onClick={() => files.current?.click()}>
+              <Paperclip />
+            </IconButton>
+            <IconButton
+              label="Insert a picture"
+              side="top"
+              size="icon-sm"
+              onClick={() => images.current?.click()}
+            >
+              <ImagePlus />
+            </IconButton>
+            <TemplateMenu editor={editor} draft={draft} signature={signature} />
+            <IconButton
+              label="Write with AI"
+              side="top"
+              size="icon-sm"
+              aria-expanded={isWriting}
+              onClick={toggleWriting}
+            >
+              <Sparkles />
+            </IconButton>
+          </div>
           <div className="ml-auto flex">
             {!isWindow && (
               <IconButton

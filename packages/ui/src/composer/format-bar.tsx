@@ -119,7 +119,7 @@ export function FormatBar({ editor }: { editor: Editor }) {
       [...FORMATS.map(({ name }) => name), 'link'].filter((name) => current.isActive(name)),
   });
   return (
-    <div role="toolbar" aria-label="Formatting" className="flex">
+    <div role="toolbar" aria-label="Formatting" className="flex flex-wrap">
       {FORMATS.map(({ name, label, keys, icon: Icon, toggle }) => (
         <IconButton
           key={name}

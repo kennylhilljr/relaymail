@@ -82,6 +82,22 @@ export function createMailActions({ engine, search, queries }: Services) {
     }
   }
 
+  /** Files conversations in categories and inbox tabs, with one undo for all of them. */
+  async function sort(
+    choices: ReadonlyMap<string, Pick<Thread, 'category' | 'focused'>>,
+    by: 'ai' | 'user',
+    done: string,
+  ): Promise<void> {
+    const before = currentThreads(engine);
+    const undos = await Promise.all(
+      [...choices].map(([id, { category, focused }]) =>
+        engine.act([id], { type: 'sort', category, focused, by }),
+      ),
+    );
+    keepPlace(before);
+    offerUndo(describe(choices.size, done), () => Promise.all(undos.map((undo) => undo())));
+  }
+
   /** Folders and labels belong to one account, so conversations from other accounts are left out. */
   function ownedBy(accountId: string, ids: readonly string[]): string[] {
     const own = ids.filter((id) => engine.thread(id)?.accountId === accountId);
@@ -180,6 +196,7 @@ export function createMailActions({ engine, search, queries }: Services) {
     refreshSearch,
     activate,
     perform,
+    sort,
     toggleSelected,
     open,
     /** Opens a conversation from somewhere else in the app, in a list that has it. */
@@ -251,16 +268,10 @@ export function createMailActions({ engine, search, queries }: Services) {
       const starred = ids.some((id) => engine.thread(id)?.starred === false);
       return perform(ids, { type: 'star', starred });
     },
-    async setFocused(focused: boolean, ids = targetIds()) {
+    setFocused(focused: boolean, ids = targetIds()) {
       const threads = ids.flatMap((id) => engine.thread(id) ?? []);
-      const before = currentThreads(engine);
-      const undos = await Promise.all(
-        threads.map(({ id, category }) => engine.act([id], { type: 'sort', category, focused, by: 'user' })),
-      );
-      keepPlace(before);
-      offerUndo(describe(ids.length, focused ? 'moved to Focused' : 'moved to Other'), () =>
-        Promise.all(undos.map((undo) => undo())),
-      );
+      const choices = new Map(threads.map(({ id, category }) => [id, { category, focused }]));
+      return sort(choices, 'user', focused ? 'moved to Focused' : 'moved to Other');
     },
     syncAll: () => Promise.all([...engine.accounts.keys()].map((id) => engine.sync(id))),
   };

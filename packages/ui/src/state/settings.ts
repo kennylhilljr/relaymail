@@ -1,3 +1,4 @@
+import { LENGTHS, TONES, type Length, type Tone } from '@relaymail/ai-core';
 import { z } from 'zod';
 import { create } from 'zustand';
 
@@ -21,6 +22,9 @@ export const SettingsSchema = z.object({
   notifications: z.boolean().catch(false),
   /** System-wide compose shortcut in the Mac app. */
   quickCompose: z.string().nullable().catch('Ctrl+Alt+M'),
+  /** How the assistant writes, as it was chosen last. */
+  tone: z.enum(Object.keys(TONES) as Tone[]).catch('concise'),
+  length: z.enum(Object.keys(LENGTHS) as Length[]).catch('short'),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

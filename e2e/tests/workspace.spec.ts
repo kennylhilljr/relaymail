@@ -136,6 +136,19 @@ test('a narrow window shows the whole sidebar over the mail', async ({ app, page
   await expect(folder).toBeVisible();
 });
 
+test('nothing is cut off in a small window', async ({ app, page }) => {
+  const cutOff = (region: Locator) => region.evaluate((element) => element.scrollWidth - element.clientWidth);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await app.thread('Q3 budget: where we landed').click();
+  await expect(app.subject).toBeVisible();
+  expect(await cutOff(app.reader)).toBe(0);
+  for (const name of ['Appearance', 'Mail', 'Accounts', 'Templates', 'Assistant', 'AI models', 'Data']) {
+    const settings = await app.openSettings(name);
+    expect(await cutOff(settings.getByRole('region', { name, exact: true })), name).toBe(0);
+    await app.press('Escape');
+  }
+});
+
 test('one press of Escape ends a search, also after a result was opened', async ({ app, page }) => {
   await page.getByLabel('Search mail').fill('budget');
   await expect(page.getByRole('heading', { level: 1, name: 'Search results' })).toBeVisible();

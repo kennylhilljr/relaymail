@@ -28,15 +28,15 @@ interface SettingsRowProps {
   children: ReactNode;
 }
 
-/** One setting: what it does on the left, its control on the right. */
+/** One setting: what it does on the left, its control on the right, or below when that is wide. */
 export function SettingsRow({ label, hint, children }: SettingsRowProps) {
   return (
-    <div className="flex min-h-12 items-center justify-between gap-6 border-b py-2.5 last:border-0">
-      <div className="min-w-0">
+    <div className="flex min-h-12 flex-wrap items-center gap-x-6 gap-y-2 border-b py-2.5 last:border-0">
+      <div className="min-w-48 flex-1">
         <div className="font-medium">{label}</div>
         {hint && <div className="mt-0.5 text-xs text-pretty text-muted-foreground">{hint}</div>}
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="max-w-full shrink-0">{children}</div>
     </div>
   );
 }

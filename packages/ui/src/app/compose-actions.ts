@@ -3,6 +3,7 @@ import {
   isPicture,
   newId,
   RecipientSchema,
+  textToHtml,
   type Account,
   type Attachment,
   type Draft,
@@ -26,15 +27,20 @@ const MAX_BYTES = 25 * 1024 * 1024;
 /** A toast keeps its old options until they are replaced. */
 const plain = { action: undefined, duration: undefined, description: undefined };
 const MENTIONS_FILE = /\b(?:attached|attachments?|attaching|enclosed)\b/i;
+/** A model writes "[date]" where the notes leave something out. */
+const PLACEHOLDER = /\[\p{L}[\p{L} ]{1,40}\]/u;
 
 function problemWith(draft: Draft): Notice | null {
   const recipients = [...draft.to, ...draft.cc, ...draft.bcc];
   if (recipients.length === 0) return { text: 'Add at least one recipient.', canSendAnyway: false };
   const wrong = recipients.find((address) => !RecipientSchema.safeParse(address).success);
   if (wrong) return { text: `“${wrong.email}” is not an email address.`, canSendAnyway: false };
+  const text = htmlToText(draft.html);
+  const [gap] = PLACEHOLDER.exec(text) ?? [];
+  if (gap) return { text: `The text still says “${gap}”.`, canSendAnyway: true };
   if (draft.subject.trim() === '') return { text: 'There is no subject.', canSendAnyway: true };
   const hasFile = draft.attachments.some((file) => file.contentId === null);
-  if (!hasFile && MENTIONS_FILE.test(htmlToText(draft.html))) {
+  if (!hasFile && MENTIONS_FILE.test(text)) {
     return { text: 'You mention an attachment, but nothing is attached.', canSendAnyway: true };
   }
   return null;
@@ -144,7 +150,8 @@ export function createComposeActions({ engine, platform }: Services) {
     });
   }
 
-  async function reply(kind: 'reply' | 'reply-all', messageId?: string): Promise<void> {
+  /** With a text, a new answer starts with it. One that exists already is opened as it is. */
+  async function reply(kind: 'reply' | 'reply-all', messageId?: string, text?: string): Promise<void> {
     const found = await findMessage(messageId);
     if (!found) return;
     useUi.setState({ reading: true });
@@ -153,7 +160,11 @@ export function createComposeActions({ engine, platform }: Services) {
     // Looked up after the last wait, or two quick presses would open two answers.
     const open = useUi.getState().composers.find(({ draft }) => isSameAnswer(draft, answer));
     if (open) return focusComposer(open.draft.id);
-    openDraft(saved ?? answer, answer.threadId === null ? 'window' : 'thread');
+    const draft =
+      text === undefined ? answer : { ...answer, html: textToHtml(text) + found.account.signature };
+    openDraft(saved ?? draft, answer.threadId === null ? 'window' : 'thread');
+    // An untouched draft is not kept when its composer is closed. This one has words in it already.
+    if (text !== undefined && !saved) updateDraft(draft.id, {});
   }
 
   async function takeBack(itemId: string, place: Place): Promise<void> {

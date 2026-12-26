@@ -134,6 +134,16 @@ test('a reply that is started in the list opens in sight, however long the messa
   await expect(app.composer.getByLabel('Message')).toBeInViewport();
 });
 
+test('what is typed after the palette was closed goes into the message again', async ({ app, page }) => {
+  await write(app, 'Breakfast on Friday');
+  await app.press('ControlOrMeta+k');
+  await expect(page.getByPlaceholder('Type a command or a place')).toBeFocused();
+  await app.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.type(' Bring Tom.');
+  await expect(app.composer.getByLabel('Message')).toContainText('See you at eight. Bring Tom.');
+});
+
 test('two quick clicks on Send are one message', async ({ app, page }) => {
   await write(app, 'Breakfast on Friday');
   await app.composer.getByRole('button', { name: 'Send', exact: true }).evaluate((button: HTMLElement) => {

@@ -23,13 +23,13 @@ export function Segmented<T extends string>({
       aria-label={label}
       value={value}
       onValueChange={(next) => onValueChange(next as T)}
-      className={cn('inline-flex rounded-[7px] bg-accent p-0.5', className)}
+      className={cn('inline-flex flex-wrap rounded-[7px] bg-accent p-0.5', className)}
     >
       {options.map((option) => (
         <RadioGroup.Item
           key={option.value}
           value={option.value}
-          className="flex h-6 items-center gap-1.5 rounded-[5px] px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-xs"
+          className="flex h-6 items-center gap-1.5 rounded-[5px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-xs"
         >
           {option.icon && <option.icon className="size-3.5" aria-hidden />}
           {option.label}
