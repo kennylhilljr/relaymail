@@ -7,6 +7,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { AddAccount } from './add-account';
 import { ImapSignIn } from './imap-form';
+import { OutlookMove } from './outlook-move';
 import { RichTextField } from './rich-text-field';
 import { SettingsNotice, SettingsSection } from './settings-parts';
 
@@ -121,6 +122,7 @@ export function AccountsPage() {
   const accounts = useAccounts();
   return (
     <>
+      <OutlookMove />
       <AddAccount />
       {accounts.size > 0 && (
         <SettingsSection title="Your accounts">

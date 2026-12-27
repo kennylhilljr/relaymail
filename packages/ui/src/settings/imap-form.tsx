@@ -77,16 +77,18 @@ function ServerFields({
 interface ImapFormProps {
   /** Signs in to this account again instead of adding one. */
   account?: Account;
-  /** The servers that account had. */
+  /** The address, when it is known already. */
+  email?: string;
+  /** The servers of that account or address. */
   known?: ImapServers | null;
   onCancel: () => void;
 }
 
 /** Adds an account with a password. The server signs in once before it saves anything. */
-export function ImapForm({ account, known = null, onCancel }: ImapFormProps) {
+export function ImapForm({ account, email: givenEmail, known = null, onCancel }: ImapFormProps) {
   const { actions } = useRuntime();
   const [name, setName] = useState(account?.name ?? '');
-  const [email, setEmail] = useState(account?.email ?? '');
+  const [email, setEmail] = useState(account?.email ?? givenEmail ?? '');
   const [password, setPassword] = useState('');
   // Follows `email` when the user leaves the field. With every letter, the form would keep changing its shape.
   const [address, setAddress] = useState(email);

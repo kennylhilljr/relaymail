@@ -4,6 +4,7 @@ import type {
   ImapSettings,
   MailHost,
   MailHostStatus,
+  OutlookAccount,
 } from '@relaymail/platform';
 import { z } from 'zod';
 import { ProblemSchema, readAnswer } from './remote';
@@ -60,7 +61,13 @@ const StatusSchema = z.object({
   problem: z.enum(['offline', 'no-storage']).nullable(),
   signIns: z.array(z.enum(['gmail', 'microsoft'])),
   callbackUrl: z.string().nullable().default(null),
+  hasOutlook: z.boolean().default(false),
 }) satisfies z.ZodType<MailHostStatus>;
+
+export const OutlookAccountSchema = z.object({
+  email: z.email(),
+  provider: z.enum(['gmail', 'microsoft', 'imap']),
+}) satisfies z.ZodType<OutlookAccount>;
 
 /** A part of `RequestInit` that any host can carry out. The body is JSON. */
 export interface ServerRequest {
@@ -102,7 +109,9 @@ export function createServerHost({ request, open }: ServerConnection): MailHost 
       const answer = await send('status', 'GET').catch(() => null);
       const isLocked = ProblemSchema.safeParse(answer).data?.error.code === 'locked';
       const problem = isLocked ? 'locked' : 'offline';
-      return StatusSchema.safeParse(answer).data ?? { problem, signIns: [], callbackUrl: null };
+      return (
+        StatusSchema.safeParse(answer).data ?? { problem, signIns: [], callbackUrl: null, hasOutlook: false }
+      );
     },
     async accounts() {
       const AccountsSchema = z.object({ accounts: z.array(HostAccountSchema) });
@@ -111,8 +120,12 @@ export function createServerHost({ request, open }: ServerConnection): MailHost 
     async setUpSignIn(provider, client) {
       readAnswer(await send(`sign-ins/${provider}`, 'PUT', client), z.object({ ok: z.literal(true) }));
     },
-    signIn(provider, accountId) {
-      const query = accountId === undefined ? '' : `?account=${encodeURIComponent(accountId)}`;
+    async outlookAccounts() {
+      const AccountsSchema = z.object({ accounts: z.array(OutlookAccountSchema) });
+      return readAnswer(await send('outlook/accounts', 'GET'), AccountsSchema).accounts;
+    },
+    signIn(provider, account) {
+      const query = account === undefined ? '' : `?account=${encodeURIComponent(account)}`;
       return open(`/api/oauth/${provider}/start${query}`);
     },
     async addImap(settings) {
