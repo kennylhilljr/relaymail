@@ -6,7 +6,7 @@ const openNote = (page: Page) => page.getByRole('region', { name: 'Open note' })
 
 async function connect(app: App, page: Page): Promise<void> {
   await app.press('g', 'n');
-  await page.getByRole('button', { name: 'Connect' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Disconnect Apple Notes' })).toBeVisible();
 }
 
@@ -140,6 +140,6 @@ test('a change that can not be saved ends up in a note of its own', async ({ app
 
 test('says why Apple Notes can not be connected', async ({ app, page }) => {
   await app.press('g', 'n');
-  await page.getByRole('button', { name: 'Connect' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('needs a Mac');
 });

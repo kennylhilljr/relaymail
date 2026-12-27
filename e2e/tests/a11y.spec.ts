@@ -51,7 +51,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await app.press('g', 'n');
     await page.getByRole('button', { name: /^Books to read/ }).click();
     expect(await problems(page), 'notes').toEqual([]);
-    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await page.getByRole('button', { name: /^Recipe/ }).click();
     await expect(page.getByText('can only be changed in Notes')).toBeVisible();
     expect(await problems(page), 'a note from the iPhone').toEqual([]);
