@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-app
 .turbo
 *.log
 .DS_Store
@@ -14,6 +15,11 @@ apps/api/data
 # Tauri
 apps/desktop/src-tauri/target
 apps/desktop/src-tauri/gen
+apps/desktop/src-tauri/server/*
+!apps/desktop/src-tauri/server/.gitkeep
+
+# Written by local tooling
+.harnesskit
 
 # Tests
 playwright-report

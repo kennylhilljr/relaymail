@@ -1,0 +1,33 @@
+{
+  "name": "@relaymail/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
+    "lint": "eslint . --max-warnings=0"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "catalog:",
+    "@relaymail/ai-core": "workspace:*",
+    "@relaymail/mail-core": "workspace:*",
+    "@relaymail/platform": "workspace:*",
+    "@relaymail/ui": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@relaymail/config": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

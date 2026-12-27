@@ -1,0 +1,32 @@
+{
+  "name": "@relaymail/mail-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./browser": "./src/browser.ts",
+    "./providers": "./src/providers.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@relaymail/platform": "workspace:*",
+    "dexie": "catalog:",
+    "minisearch": "catalog:",
+    "postal-mime": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@relaymail/config": "workspace:*",
+    "@types/node": "catalog:",
+    "fake-indexeddb": "catalog:",
+    "hono": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,0 +1,5 @@
+# "stable" resolves to this Mac's own architecture, so Apple silicon gets a native build.
+[toolchain]
+channel = "stable"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

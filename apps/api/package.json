@@ -1,0 +1,37 @@
+{
+  "name": "@relaymail/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "RELAYMAIL_DATA_DIR=~/.relaymail/dev tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "build": "tsdown",
+    "build:app": "tsdown --config tsdown.app.config.ts",
+    "start": "node --env-file-if-exists=$HOME/.relaymail/.env --env-file-if-exists=../../.env dist/index.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "catalog:",
+    "@relaymail/ai-core": "workspace:*",
+    "@relaymail/mail-core": "workspace:*",
+    "@relaymail/platform": "workspace:*",
+    "hono": "catalog:",
+    "imapflow": "catalog:",
+    "nodemailer": "catalog:",
+    "openid-client": "catalog:",
+    "postal-mime": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@relaymail/config": "workspace:*",
+    "@types/node": "catalog:",
+    "hoodiecrow-imap": "catalog:",
+    "smtp-server": "catalog:",
+    "tsdown": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the main window may ask the host to do",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-theme",
+    "core:window:allow-start-dragging",
+    "notification:default",
+    "opener:allow-open-url",
+    "opener:allow-default-urls",
+    "sql:default",
+    "sql:allow-execute"
+  ]
+}

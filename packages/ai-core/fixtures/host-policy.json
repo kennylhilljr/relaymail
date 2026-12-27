@@ -1,0 +1,446 @@
+{
+  "hosts": [
+    {
+      "url": "http://localhost:11434",
+      "private": true
+    },
+    {
+      "url": "http://ollama.localhost",
+      "private": true
+    },
+    {
+      "url": "http://127.0.0.1:11434",
+      "private": true
+    },
+    {
+      "url": "http://127.1:11434",
+      "private": true
+    },
+    {
+      "url": "http://0x7f.0.0.1:11434",
+      "private": true
+    },
+    {
+      "url": "http://[::1]:11434",
+      "private": true
+    },
+    {
+      "url": "http://10.0.0.5:11434",
+      "private": true
+    },
+    {
+      "url": "http://172.16.4.2:11434",
+      "private": true
+    },
+    {
+      "url": "http://172.31.255.1:11434",
+      "private": true
+    },
+    {
+      "url": "http://192.168.1.50:11434",
+      "private": true
+    },
+    {
+      "url": "http://100.101.102.103:11434",
+      "private": true
+    },
+    {
+      "url": "http://[fd12:3456::1]:11434",
+      "private": true
+    },
+    {
+      "url": "http://gpu-box:11434",
+      "private": true
+    },
+    {
+      "url": "http://studio.local:11434",
+      "private": true
+    },
+    {
+      "url": "http://ollama.internal",
+      "private": true
+    },
+    {
+      "url": "http://nas.home.arpa",
+      "private": true
+    },
+    {
+      "url": "https://ollama.com",
+      "private": false
+    },
+    {
+      "url": "https://ollama.example.com",
+      "private": false
+    },
+    {
+      "url": "http://8.8.8.8",
+      "private": false
+    },
+    {
+      "url": "http://11.0.0.1",
+      "private": false
+    },
+    {
+      "url": "http://172.15.0.1",
+      "private": false
+    },
+    {
+      "url": "http://172.32.0.1",
+      "private": false
+    },
+    {
+      "url": "http://192.169.0.1",
+      "private": false
+    },
+    {
+      "url": "http://100.63.0.1",
+      "private": false
+    },
+    {
+      "url": "http://100.128.0.1",
+      "private": false
+    },
+    {
+      "url": "http://169.254.169.254",
+      "private": false
+    },
+    {
+      "url": "http://[2001:db8::1]",
+      "private": false
+    },
+    {
+      "url": "http://[fe80::1]",
+      "private": false
+    },
+    {
+      "url": "http://localhost.example.com",
+      "private": false
+    },
+    {
+      "url": "http://127.0.0.1.example.com",
+      "private": false
+    },
+    {
+      "url": "http://local.example.com",
+      "private": false
+    },
+    {
+      "url": "http://notlocalhost.com",
+      "private": false
+    },
+    {
+      "url": "http://example.local.com",
+      "private": false
+    }
+  ],
+  "models": [
+    {
+      "name": "gpt-oss:120b-cloud",
+      "cloud": true
+    },
+    {
+      "name": "glm-5:cloud",
+      "cloud": true
+    },
+    {
+      "name": "someone/model:Cloud",
+      "cloud": true
+    },
+    {
+      "name": "registry.example.com:5000/a/b:7b-cloud",
+      "cloud": true
+    },
+    {
+      "name": "llama3.2",
+      "cloud": false
+    },
+    {
+      "name": "llama3.2:3b",
+      "cloud": false
+    },
+    {
+      "name": "nomic-embed-text:latest",
+      "cloud": false
+    },
+    {
+      "name": "cloud",
+      "cloud": false
+    },
+    {
+      "name": "cloud-writer:7b",
+      "cloud": false
+    },
+    {
+      "name": "cloud/model",
+      "cloud": false
+    },
+    {
+      "name": "model:cloudy",
+      "cloud": false
+    },
+    {
+      "name": "registry.example.com:5000/my-cloud",
+      "cloud": false
+    }
+  ],
+  "shown": [
+    {
+      "status": 200,
+      "body": "{}",
+      "expect": "ok"
+    },
+    {
+      "status": 200,
+      "body": "{\"remote_host\":\"\"}",
+      "expect": "ok"
+    },
+    {
+      "status": 200,
+      "body": "{\"remote_host\":\"https://ollama.com:443\",\"remote_model\":\"gpt-oss:120b\"}",
+      "expect": "local-only"
+    },
+    {
+      "status": 200,
+      "body": "{\"remote_host\":[\"https://ollama.com:443\"]}",
+      "expect": "local-only"
+    },
+    {
+      "status": 200,
+      "body": "<!doctype html>",
+      "expect": "local-only"
+    },
+    {
+      "status": 404,
+      "body": "{\"error\":\"model 'writer' not found\"}",
+      "expect": "ok"
+    },
+    {
+      "status": 401,
+      "body": "{\"error\":\"unauthorized\"}",
+      "expect": "local-only"
+    },
+    {
+      "status": 500,
+      "body": "{}",
+      "expect": "local-only"
+    }
+  ],
+  "requests": [
+    {
+      "provider": "google",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:streamGenerateContent?alt=sse",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "ok"
+    },
+    {
+      "provider": "google",
+      "method": "GET",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "ok"
+    },
+    {
+      "provider": "anthropic",
+      "method": "POST",
+      "url": "https://api.anthropic.com/v1/messages",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "ok"
+    },
+    {
+      "provider": "anthropic",
+      "method": "GET",
+      "url": "https://api.anthropic.com/v1/models?limit=1000",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "ok"
+    },
+    {
+      "provider": "openai",
+      "method": "POST",
+      "url": "https://api.openai.com/v1/responses",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "ok"
+    },
+    {
+      "provider": "openai",
+      "method": "GET",
+      "url": "https://api.openai.com/v1/models",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "ok"
+    },
+    {
+      "provider": "google",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:streamGenerateContent?alt=sse",
+      "localOnly": true,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "local-only"
+    },
+    {
+      "provider": "anthropic",
+      "method": "POST",
+      "url": "https://api.anthropic.com/v1/messages",
+      "localOnly": true,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "local-only"
+    },
+    {
+      "provider": "openai",
+      "method": "GET",
+      "url": "https://api.openai.com/v1/models",
+      "localOnly": true,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "local-only"
+    },
+    {
+      "provider": "openai",
+      "method": "POST",
+      "url": "https://api.anthropic.com/v1/messages",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "openai",
+      "method": "POST",
+      "url": "https://api.openai.com.example.com/v1/responses",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "openai",
+      "method": "POST",
+      "url": "http://api.openai.com/v1/responses",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "openai",
+      "method": "POST",
+      "url": "https://api.openai.com/v1/responses/../files",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "openai",
+      "method": "GET",
+      "url": "https://api.openai.com/v1/responses",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "openai",
+      "method": "DELETE",
+      "url": "https://api.openai.com/v1/models",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "google",
+      "method": "POST",
+      "url": "https://generativelanguage.googleapis.com/v1beta/files",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "ollama",
+      "method": "GET",
+      "url": "http://localhost:11434/api/tags",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "ok"
+    },
+    {
+      "provider": "ollama",
+      "method": "POST",
+      "url": "http://localhost:11434/api/chat",
+      "localOnly": true,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "ok"
+    },
+    {
+      "provider": "ollama",
+      "method": "POST",
+      "url": "http://localhost:11434/api/pull",
+      "localOnly": true,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "ok"
+    },
+    {
+      "provider": "ollama",
+      "method": "POST",
+      "url": "http://localhost:11434/api/delete",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "ollama",
+      "method": "GET",
+      "url": "http://localhost:11434/api/chat",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "ollama",
+      "method": "POST",
+      "url": "http://localhost:11435/api/chat",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "ollama",
+      "method": "POST",
+      "url": "http://192.168.1.50:11434/api/chat",
+      "localOnly": false,
+      "ollamaBaseUrl": "http://localhost:11434",
+      "expect": "not-allowed"
+    },
+    {
+      "provider": "ollama",
+      "method": "POST",
+      "url": "http://192.168.1.50:11434/api/chat",
+      "localOnly": true,
+      "ollamaBaseUrl": "http://192.168.1.50:11434",
+      "expect": "ok"
+    },
+    {
+      "provider": "ollama",
+      "method": "POST",
+      "url": "https://ollama.example.com/llm/api/chat",
+      "localOnly": false,
+      "ollamaBaseUrl": "https://ollama.example.com/llm",
+      "expect": "ok"
+    },
+    {
+      "provider": "ollama",
+      "method": "POST",
+      "url": "https://ollama.example.com/llm/api/chat",
+      "localOnly": true,
+      "ollamaBaseUrl": "https://ollama.example.com/llm",
+      "expect": "local-only"
+    },
+    {
+      "provider": "ollama",
+      "method": "POST",
+      "url": "https://ollama.example.com/api/chat",
+      "localOnly": false,
+      "ollamaBaseUrl": "https://ollama.example.com/llm",
+      "expect": "not-allowed"
+    }
+  ]
+}

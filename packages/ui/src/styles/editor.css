@@ -1,0 +1,48 @@
+/* The writing area of the composer. TipTap makes these elements, so they can't carry utility classes. */
+.mail-editor {
+  outline: none;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mail-editor :is(p, ul, ol, blockquote, pre) + :is(p, ul, ol, blockquote, pre) {
+  margin-top: 0.7em;
+}
+.mail-editor :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.mail-editor ul {
+  list-style: disc;
+}
+.mail-editor ol {
+  list-style: decimal;
+}
+.mail-editor blockquote {
+  padding-left: 0.9em;
+  border-left: 2px solid var(--input);
+  color: var(--muted-foreground);
+}
+.mail-editor a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mail-editor code {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.mail-editor img {
+  display: inline-block;
+  max-width: 100%;
+}
+.mail-editor img.ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+}
+.mail-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}

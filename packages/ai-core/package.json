@@ -1,0 +1,33 @@
+{
+  "name": "@relaymail/ai-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./host": "./src/host.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "catalog:",
+    "@ai-sdk/google": "catalog:",
+    "@ai-sdk/openai": "catalog:",
+    "@ai-sdk/provider": "catalog:",
+    "@relaymail/mail-core": "workspace:*",
+    "@relaymail/platform": "workspace:*",
+    "ai": "catalog:",
+    "ollama-ai-provider-v2": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@relaymail/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

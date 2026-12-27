@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>RelayMail shows and changes your notes through the Notes app when you connect Apple Notes.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>RelayMail puts the attachments you save in your Downloads folder.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>RelayMail talks to the Ollama server on your network whose address you entered in Settings.</string>
+  </dict>
+</plist>
