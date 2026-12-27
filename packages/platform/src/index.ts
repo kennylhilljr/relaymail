@@ -81,6 +81,14 @@ export interface MailHostStatus {
   signIns: readonly SignInProvider[];
   /** Where providers send the browser back to, without the path. Null while the host can't be reached. */
   callbackUrl: string | null;
+  /** There is an Outlook on the user's own Mac whose accounts it can look up. */
+  hasOutlook: boolean;
+}
+
+/** An account that Outlook has. Its password and sign-in stay there. */
+export interface OutlookAccount {
+  email: string;
+  provider: SignInProvider | 'imap';
 }
 
 /** What the user gets from Google or Microsoft for registering RelayMail there. */
@@ -96,8 +104,10 @@ export interface MailHost {
   accounts(): Promise<HostAccount[]>;
   /** Makes a provider's sign-in page work. The secret never comes back out of the host. */
   setUpSignIn(provider: SignInProvider, client: ClientSettings): Promise<void>;
-  /** Opens the provider's sign-in page. Name an account to sign in to that one again. */
-  signIn(provider: SignInProvider, accountId?: string): Promise<void>;
+  /** Opens the provider's sign-in page. Name an account by its id to sign in to it again, or by address to add it. */
+  signIn(provider: SignInProvider, account?: string): Promise<void>;
+  /** macOS may ask the user whether that is allowed. */
+  outlookAccounts(): Promise<OutlookAccount[]>;
   addImap(settings: ImapSettings): Promise<HostAccount>;
   /** Forgets the sign-in. Mail on the provider's side is not touched. */
   remove(accountId: string): Promise<void>;

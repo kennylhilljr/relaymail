@@ -32,6 +32,7 @@ import type { Network } from './imap/connection';
 import type { Log } from './log';
 import { createSignIn, SignInError } from './oauth';
 import type { Fetch } from './outgoing';
+import { createOutlook, type Outlook } from './outlook';
 import { createSentLog } from './sent-log';
 import { openVault } from './vault';
 
@@ -79,6 +80,7 @@ export interface AppServices {
   clock?: Clock;
   network?: Network;
   notes?: NotesHost;
+  outlook?: Outlook;
   log?: Log;
 }
 
@@ -89,6 +91,7 @@ export function createApp({
   clock = systemClock,
   network = {},
   notes = createAppleNotes(),
+  outlook = createOutlook(),
   log = () => undefined,
 }: AppServices): Hono {
   const vault = config.masterKey && database ? openVault(database, config.masterKey) : null;
@@ -103,6 +106,10 @@ export function createApp({
   };
   const ai = createAiProxy(vault, fetch);
   const claude = createClaudeRelay(() => ai.policy()?.localOnly ?? false);
+
+  /** The person who uses RelayMail sits at this computer, so its other apps are theirs. */
+  const isAtHome = isLoopback(new URL(config.publicUrl).hostname);
+  const hasOutlook = () => isAtHome && outlook.isHere();
 
   const app = new Hono();
   app.get('/api/health', (c) => c.json({ ok: true }));
@@ -120,7 +127,13 @@ export function createApp({
   app.get('/api/status', (c) => {
     const problem = accounts ? null : 'no-storage';
     const { callbackUrl } = config;
-    return c.json({ problem, signIns: signIn.available(), callbackUrl } satisfies MailHostStatus);
+    const status = { problem, signIns: signIn.available(), callbackUrl, hasOutlook: hasOutlook() } as const;
+    return c.json(status satisfies MailHostStatus);
+  });
+
+  app.get('/api/outlook/accounts', async (c) => {
+    if (!hasOutlook()) throw new Error('There is no Outlook on this Mac that RelayMail could look into.');
+    return c.json({ accounts: await outlook.accounts() });
   });
 
   app.put('/api/sign-ins/:provider', async (c) => {
@@ -198,8 +211,7 @@ export function createApp({
 
   app.post('/api/claude/setup', (c) => {
     // The bridge only talks to a server on its own computer.
-    const isHere = isLoopback(new URL(config.publicUrl).hostname);
-    return c.json({ setup: isHere ? setupFor(config.port) : null });
+    return c.json({ setup: isAtHome ? setupFor(config.port) : null });
   });
 
   /** Ends a sign-in where it began, in the web page or in the Mac app. */
@@ -220,8 +232,10 @@ export function createApp({
     if (c.req.header('Sec-Fetch-Site') === 'cross-site') return c.redirect(config.publicUrl);
     const startedIn = c.req.query('app') ? 'app' : 'page';
     if (!accounts || !signIn.available().includes(provider)) return leave(c, startedIn, { code: 'failed' });
-    const known = accounts.list().find(({ id }) => id === c.req.query('account'));
-    const { url, state } = await signIn.start(provider, known?.email);
+    const account = c.req.query('account');
+    const known = accounts.list().find(({ id }) => id === account);
+    const email = known?.email ?? z.email().safeParse(account).data;
+    const { url, state } = await signIn.start(provider, email);
     setCookie(c, COOKIE.name, `${state}~${startedIn}`, {
       path: COOKIE.path,
       httpOnly: true,

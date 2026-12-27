@@ -12,13 +12,23 @@ const SERVER = 'http://localhost:7993';
 const PAGE = 'http://localhost:5173';
 const KEY = Buffer.alloc(32, 7).toString('base64');
 
-const createServer = (env: NodeJS.ProcessEnv = {}) => createApp({ config: loadConfig(env), database: null });
+const createServer = (env: NodeJS.ProcessEnv = {}) =>
+  createApp({
+    config: loadConfig(env),
+    database: null,
+    outlook: { isHere: () => false, accounts: () => Promise.resolve([]) },
+  });
 
 it('works without a master key, but says that it can keep no accounts', async () => {
   const app = createServer();
   expect(await (await app.request(`${SERVER}/api/health`)).json()).toEqual({ ok: true });
   const status = await app.request(`${SERVER}/api/status`);
-  expect(await status.json()).toEqual({ problem: 'no-storage', signIns: [], callbackUrl: SERVER });
+  expect(await status.json()).toEqual({
+    problem: 'no-storage',
+    signIns: [],
+    callbackUrl: SERVER,
+    hasOutlook: false,
+  });
 });
 
 it.each([
@@ -50,7 +60,12 @@ it('tells the Mac app about the access password, since it has no prompt to enter
     request: async (path, init) => app.request(`${SERVER}${path}`, init),
     open: () => Promise.resolve(),
   });
-  expect(await host.status()).toEqual({ problem: 'locked', signIns: [], callbackUrl: null });
+  expect(await host.status()).toEqual({
+    problem: 'locked',
+    signIns: [],
+    callbackUrl: null,
+    hasOutlook: false,
+  });
   // Nothing is wrong with the account itself, so its changes wait until the server lets the app in.
   const adapter = createRemoteAdapter((operation, input) => host.call('imap-1', operation, input));
   const sync = adapter.sync(null);

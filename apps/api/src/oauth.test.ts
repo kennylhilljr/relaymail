@@ -47,6 +47,7 @@ function startServer(settings: NodeJS.ProcessEnv = env) {
   const app = createApp({
     config: loadConfig(settings),
     database,
+    outlook: { isHere: () => false, accounts: () => Promise.resolve([]) },
     fetch: (url, init) =>
       isOffline ? Promise.reject(new Error('socket hang up')) : provider.fetch(url, init),
     clock: { now: () => time, sleep: () => Promise.resolve() },
@@ -93,6 +94,7 @@ it.each(['gmail', 'microsoft'] as const)('signs in at %s and reads mail with tha
     problem: null,
     signIns: ['gmail', 'microsoft'],
     callbackUrl: SERVER,
+    hasOutlook: false,
   });
   const { id, adapter } = await addAccount(server, name);
   expect(await server.host.accounts()).toEqual([
@@ -206,6 +208,13 @@ it('signs in to a known account again and keeps its place', async () => {
   await server.visit(back, cookie);
   expect((await server.host.accounts()).map((account) => account.id)).toEqual([id]);
   await expect(adapter.sync(null)).resolves.toMatchObject({ more: false });
+});
+
+it('asks for the right person when an account is added by its address', async () => {
+  const { address } = await begin(startServer(), 'gmail', undefined, '?account=kim%40studio.example');
+  expect(new URL(address).searchParams.get('login_hint')).toBe('kim@studio.example');
+  const other = await begin(startServer(), 'gmail', undefined, '?account=made-up');
+  expect(new URL(other.address).searchParams.has('login_hint')).toBe(false);
 });
 
 it('gives the permission back when an account is removed', async () => {

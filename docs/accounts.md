@@ -85,6 +85,14 @@ RelayMail asks Microsoft for `User.Read`, `Mail.ReadWrite`, `Mail.Send`, `Mailbo
 
 Instead of entering a client ID and secret in the app, you can put them into `.env`, for example to set up a server without opening it. What was saved in the app goes before that. If you change to another registration, sign in to its accounts again, because Google and Microsoft tie every sign-in to the registration it was made with.
 
+## Move from Outlook
+
+If the new Outlook for Mac is on the same computer, RelayMail can bring its accounts over. Go to Settings > Accounts and click "Find accounts". macOS may ask whether RelayMail may read data from other apps. RelayMail then reads the list of addresses and nothing else from Outlook.
+
+Outlook doesn't hand out its passwords and sign-ins, so you sign in to every account once more. Set up the sign-in with Google and Microsoft first, as described above. "Sign in to all" then opens the pages one after the other, each with the right address. If you cancel one of them, it stops there, and you can start it again for the accounts that are left. Accounts that need a password have a button of their own in the list.
+
+RelayMail doesn't change anything in Outlook, and your mail comes from the providers.
+
 ## Everyone else, through IMAP
 
 RelayMail knows the servers of the providers in this table. For any other address it makes a guess that you can correct in the form.

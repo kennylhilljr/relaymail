@@ -122,6 +122,40 @@ test('a Gmail app password works the way Google shows it', async ({ app, page, s
   expect(server.added).toMatchObject({ password: 'right', imap: { host: 'imap.gmail.com' } });
 });
 
+test('the accounts of Outlook sign in one after the other', async ({ app, page, server }) => {
+  server.outlook = [
+    { email: 'kim@example.com', provider: 'gmail' },
+    { email: 'kim@studio.example', provider: 'gmail' },
+    { email: 'noor@example.com', provider: 'gmail' },
+    { email: 'kim@hotmail.com', provider: 'microsoft' },
+    { email: 'kim@fastmail.com', provider: 'imap' },
+  ];
+  await app.open();
+  const settings = await app.openSettings('Accounts');
+  await settings.getByRole('button', { name: 'Find accounts' }).click();
+  const list = settings.getByRole('list', { name: 'Accounts in Outlook' });
+  await expect(list.getByRole('listitem')).toHaveCount(5);
+  await expect(settings.getByRole('status')).toContainText('Set up the sign-in with Microsoft below');
+  await expect(settings).toContainText('3 accounts can sign in now');
+  await settings.getByRole('button', { name: 'Sign in to all' }).click();
+
+  // The third person says no, and that ends it.
+  await expect(settings.getByRole('alert')).toContainText('did not give RelayMail access');
+  expect(server.asked).toEqual(['kim@example.com', 'kim@studio.example', 'noor@example.com']);
+  await settings.getByRole('button', { name: 'Find accounts' }).click();
+  await expect(list.getByText('Added')).toHaveCount(2);
+
+  await list.getByRole('button', { name: 'Enter the password for kim@fastmail.com' }).click();
+  const form = page.getByRole('form', { name: 'Add an account' });
+  await expect(form.getByLabel('Email address')).toHaveValue('kim@fastmail.com');
+  await form.getByLabel('Your name').fill('Kim Rivera');
+  await form.getByLabel('Password').fill('right');
+  await form.getByRole('button', { name: 'Add account' }).click();
+  await expect(page.getByText('Signed in to kim@fastmail.com')).toBeVisible();
+  // Nothing of the round before is left over.
+  expect(server.asked).toHaveLength(3);
+});
+
 test('a sign-in that failed says why', async ({ page }) => {
   await page.goto('/?sign-in-error=denied');
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('did not give RelayMail access');

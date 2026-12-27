@@ -1,10 +1,27 @@
-import { ColorSchema, describeSignInProblem, type Account, type Color } from '@relaymail/mail-core';
-import type { ClientSettings, HostAccount, ImapSettings, SignInProvider } from '@relaymail/platform';
+import {
+  ColorSchema,
+  describeSignInProblem,
+  OutlookAccountSchema,
+  type Account,
+  type Color,
+} from '@relaymail/mail-core';
+import type {
+  ClientSettings,
+  HostAccount,
+  ImapSettings,
+  OutlookAccount,
+  SignInProvider,
+} from '@relaymail/platform';
 import { toast } from 'sonner';
+import { z } from 'zod';
 import { INBOX, useUi, type AppView } from '../state/ui';
 import { restartEverywhere } from './background';
 import type { MailActions } from './mail-actions';
 import type { Services } from './runtime';
+
+/** The accounts that sign in after the one at hand. In a browser, each sign-in leaves the page and comes back. */
+const QUEUE = 'relaymail-sign-ins';
+const QueueSchema = z.array(OutlookAccountSchema);
 
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 
@@ -104,23 +121,49 @@ export function createAccountActions({ engine, platform, queries }: Services, { 
     if (!done) return;
     window.removeEventListener('focus', onFocus);
     welcome(done.id);
+    await signInToNext();
   }
   const onFocus = () => void lookForSignIn();
 
   /** Opens the provider's sign-in page. In a browser that leaves RelayMail, and `finishSignIn` runs afterwards. */
-  async function signIn(provider: SignInProvider, accountId?: string): Promise<void> {
+  async function openSignIn(provider: SignInProvider, account?: string): Promise<void> {
     useUi.setState({ signInProblem: null });
     try {
-      await platform.mail.signIn(provider, accountId);
+      await platform.mail.signIn(provider, account);
       window.addEventListener('focus', onFocus);
     } catch (error) {
       toast.error(`The sign-in page did not open. ${reasonOf(error)}`);
     }
   }
 
+  /** Goes on with the accounts that `signInToAll` was given, until none is left. */
+  async function signInToNext(): Promise<void> {
+    const saved = sessionStorage.getItem(QUEUE);
+    if (saved === null) return;
+    const here = new Set(all().map(({ email }) => email.toLowerCase()));
+    const left = QueueSchema.parse(JSON.parse(saved)).filter(({ email }) => !here.has(email));
+    const [next, ...later] = left;
+    // Each one gets a single try. Somebody who signs in as another person would never get past it otherwise.
+    if (later.length > 0) sessionStorage.setItem(QUEUE, JSON.stringify(later));
+    else sessionStorage.removeItem(QUEUE);
+    if (next && next.provider !== 'imap') await openSignIn(next.provider, next.email);
+  }
+
+  function signIn(provider: SignInProvider, accountId?: string): Promise<void> {
+    sessionStorage.removeItem(QUEUE);
+    return openSignIn(provider, accountId);
+  }
+
   return {
     adoptAccounts,
     signIn,
+
+    /** Opens one sign-in page after the other, each as soon as the one before is done. */
+    signInToAll(accounts: readonly OutlookAccount[]) {
+      const queue = accounts.filter(({ provider }) => provider !== 'imap');
+      sessionStorage.setItem(QUEUE, JSON.stringify(queue));
+      return signInToNext();
+    },
 
     /** Saves what the provider knows RelayMail as and goes on to its sign-in page. Throws when that is refused. */
     async setUpSignIn(provider: SignInProvider, client: ClientSettings) {
@@ -147,8 +190,10 @@ export function createAccountActions({ engine, platform, queries }: Services, { 
       history.replaceState(null, '', location.pathname);
       if (id !== null) {
         await adoptAccounts();
-        return welcome(id);
+        welcome(id);
+        return signInToNext();
       }
+      sessionStorage.removeItem(QUEUE);
       const signInProblem = describeSignInProblem(problem ?? '');
       useUi.setState({ dialog: 'settings', settingsPage: 'accounts', signInProblem });
     },
