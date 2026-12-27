@@ -49,7 +49,7 @@ it('lists the accounts of Outlook, each one once', async () => {
 
 it('says what to do when macOS or an older Outlook keeps the list back', async () => {
   const host = hostWith(() => Promise.reject(new Error('/Users/kim/Library: not permitted')));
-  await expect(host.outlookAccounts()).rejects.toThrow(/^RelayMail could not read.*choose Allow/);
+  await expect(host.outlookAccounts()).rejects.toThrow(/^macOS does not let.*Full Disk Access/);
 });
 
 it('does not offer the Outlook of a server that is used from other computers', async () => {

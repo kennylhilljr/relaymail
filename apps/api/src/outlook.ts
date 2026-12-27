@@ -62,7 +62,7 @@ export function createOutlook(read: ReadSetting = readWithPlutil): Outlook {
       } catch {
         // The reason could quote the path, and with it the name of the user.
         throw new Error(
-          'RelayMail could not read the accounts of Outlook. It only knows the new Outlook for Mac. If macOS asked whether RelayMail may read data from other apps, choose Allow and try again.',
+          'macOS does not let RelayMail see the accounts of Outlook, or this is not the new Outlook for Mac. Open System Settings > Privacy & Security > Full Disk Access, switch RelayMail on, and start it again. You can switch it off when your accounts are here.',
         );
       }
     },

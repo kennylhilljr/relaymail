@@ -87,7 +87,7 @@ Instead of entering a client ID and secret in the app, you can put them into `.e
 
 ## Move from Outlook
 
-If the new Outlook for Mac is on the same computer, RelayMail can bring its accounts over. Go to Settings > Accounts and click "Find accounts". macOS may ask whether RelayMail may read data from other apps. RelayMail then reads the list of addresses and nothing else from Outlook.
+If the new Outlook for Mac is on the same computer, RelayMail can bring its accounts over. Go to Settings > Accounts and click "Find accounts". macOS protects what belongs to other apps, and it can refuse without asking you. Then open System Settings > Privacy & Security > Full Disk Access, switch RelayMail on and start it again. That lets RelayMail read all your files, so switch it off again when your accounts are there. RelayMail reads the list of addresses and nothing else from Outlook.
 
 Outlook doesn't hand out its passwords and sign-ins, so you sign in to every account once more. Set up the sign-in with Google and Microsoft first, as described above. "Sign in to all" then opens the pages one after the other, each with the right address. If you cancel one of them, it stops there, and you can start it again for the accounts that are left. Accounts that need a password have a button of their own in the list.
 
