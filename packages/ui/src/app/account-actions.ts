@@ -1,29 +1,17 @@
-import { ColorSchema, type Account, type Color } from '@relaymail/mail-core';
-import type { HostAccount, ImapSettings, SignInProvider } from '@relaymail/platform';
+import { ColorSchema, describeSignInProblem, type Account, type Color } from '@relaymail/mail-core';
+import type { ClientSettings, HostAccount, ImapSettings, SignInProvider } from '@relaymail/platform';
 import { toast } from 'sonner';
 import { INBOX, useUi, type AppView } from '../state/ui';
 import { restartEverywhere } from './background';
 import type { MailActions } from './mail-actions';
 import type { Services } from './runtime';
 
-/** What can go wrong on a sign-in page. The RelayMail server puts one of these words into the page's address. */
-const SIGN_IN_PROBLEMS: ReadonlyMap<string, string> = new Map([
-  ['denied', 'You did not give RelayMail access to your mail, so nothing was added.'],
-  ['expired', 'That took too long, or the sign-in page was opened twice. Please try again.'],
-  [
-    'permission-missing',
-    'One of the permissions was switched off, and RelayMail needs all of them. Sign in again and leave every box checked.',
-  ],
-]);
-const OTHER_PROBLEM =
-  'Signing in did not work. The RelayMail server prints more about it in the window it was started from.';
-
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 
 export type AccountActions = ReturnType<typeof createAccountActions>;
 
 /** Adds and removes mail accounts. The host keeps their passwords and tokens, this page keeps their mail. */
-export function createAccountActions({ engine, platform }: Services, { go }: MailActions) {
+export function createAccountActions({ engine, platform, queries }: Services, { go }: MailActions) {
   const all = () => [...engine.accounts.values()];
   let adopting: Promise<void> | null = null;
 
@@ -119,8 +107,27 @@ export function createAccountActions({ engine, platform }: Services, { go }: Mai
   }
   const onFocus = () => void lookForSignIn();
 
+  /** Opens the provider's sign-in page. In a browser that leaves RelayMail, and `finishSignIn` runs afterwards. */
+  async function signIn(provider: SignInProvider, accountId?: string): Promise<void> {
+    useUi.setState({ signInProblem: null });
+    try {
+      await platform.mail.signIn(provider, accountId);
+      window.addEventListener('focus', onFocus);
+    } catch (error) {
+      toast.error(`The sign-in page did not open. ${reasonOf(error)}`);
+    }
+  }
+
   return {
     adoptAccounts,
+    signIn,
+
+    /** Saves what the provider knows RelayMail as and goes on to its sign-in page. Throws when that is refused. */
+    async setUpSignIn(provider: SignInProvider, client: ClientSettings) {
+      await platform.mail.setUpSignIn(provider, client);
+      await queries.invalidateQueries({ queryKey: ['mail-host'] });
+      await signIn(provider);
+    },
 
     /** Deletes everything that is stored here. The host stays signed in, so its accounts come back. */
     async startOver() {
@@ -130,17 +137,6 @@ export function createAccountActions({ engine, platform }: Services, { go }: Mai
     },
 
     showAccounts: () => useUi.setState({ dialog: 'settings', settingsPage: 'accounts', sidebarOver: false }),
-
-    /** Opens the provider's sign-in page. In a browser that leaves RelayMail, and `finishSignIn` runs afterwards. */
-    async signIn(provider: SignInProvider, accountId?: string) {
-      useUi.setState({ signInProblem: null });
-      try {
-        await platform.mail.signIn(provider, accountId);
-        window.addEventListener('focus', onFocus);
-      } catch (error) {
-        toast.error(`The sign-in page did not open. ${reasonOf(error)}`);
-      }
-    },
 
     /** A sign-in in the browser ends by opening RelayMail with the result in the address. */
     async finishSignIn() {
@@ -153,7 +149,7 @@ export function createAccountActions({ engine, platform }: Services, { go }: Mai
         await adoptAccounts();
         return welcome(id);
       }
-      const signInProblem = SIGN_IN_PROBLEMS.get(problem ?? '') ?? OTHER_PROBLEM;
+      const signInProblem = describeSignInProblem(problem ?? '');
       useUi.setState({ dialog: 'settings', settingsPage: 'accounts', signInProblem });
     },
 

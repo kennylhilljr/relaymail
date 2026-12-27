@@ -52,7 +52,8 @@ const EnvSchema = z
     for (const provider of ['GOOGLE', 'MICROSOFT'] as const) {
       const id = `RELAYMAIL_${provider}_CLIENT_ID` as const;
       const secret = `RELAYMAIL_${provider}_CLIENT_SECRET` as const;
-      if (env[id] && !env[secret]) complain(secret, `Is needed together with ${id}`);
+      // Microsoft gives apps that run on somebody's own computer no secret.
+      if (provider === 'GOOGLE' && env[id] && !env[secret]) complain(secret, `Is needed together with ${id}`);
       if (env[secret] && !env[id]) complain(id, `Is needed together with ${secret}`);
     }
     const page = env.RELAYMAIL_PUBLIC_URL ? new URL(env.RELAYMAIL_PUBLIC_URL) : null;
@@ -65,9 +66,11 @@ const EnvSchema = z
     }
   });
 
-interface Registration {
+/** What Google or Microsoft knows this RelayMail as. */
+export interface Registration {
   clientId: string;
-  clientSecret: string;
+  /** Null for an app that Microsoft lists under "Mobile and desktop applications". */
+  clientSecret: string | null;
 }
 
 export interface ApiConfig {
@@ -83,8 +86,11 @@ export interface ApiConfig {
   /** Encrypts what the server keeps. When there is none, the server makes its own. */
   masterKey: Buffer | null;
   password: string | null;
+  /** The registrations from the settings. One that was saved in the app goes before these. */
   gmail: Registration | null;
-  microsoft: (Registration & { tenant: string }) | null;
+  microsoft: Registration | null;
+  /** The kinds of Microsoft accounts that may sign in. */
+  microsoftTenant: string;
 }
 
 /** Reads settings once at startup and stops with a readable message when one is wrong. */
@@ -98,11 +104,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): ApiConfig {
   const own = `http://localhost:${settings.RELAYMAIL_API_PORT}`;
   const webDir = settings.RELAYMAIL_WEB_DIR ?? null;
   const registration = (clientId?: string, clientSecret?: string): Registration | null =>
-    clientId && clientSecret ? { clientId, clientSecret } : null;
-  const microsoft = registration(
-    settings.RELAYMAIL_MICROSOFT_CLIENT_ID,
-    settings.RELAYMAIL_MICROSOFT_CLIENT_SECRET,
-  );
+    clientId ? { clientId, clientSecret: clientSecret ?? null } : null;
   return {
     host: settings.RELAYMAIL_API_HOST,
     port: settings.RELAYMAIL_API_PORT,
@@ -114,6 +116,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): ApiConfig {
     masterKey: settings.RELAYMAIL_MASTER_KEY ?? null,
     password: settings.RELAYMAIL_ACCESS_PASSWORD ?? null,
     gmail: registration(settings.RELAYMAIL_GOOGLE_CLIENT_ID, settings.RELAYMAIL_GOOGLE_CLIENT_SECRET),
-    microsoft: microsoft && { ...microsoft, tenant: settings.RELAYMAIL_MICROSOFT_TENANT },
+    microsoft: registration(
+      settings.RELAYMAIL_MICROSOFT_CLIENT_ID,
+      settings.RELAYMAIL_MICROSOFT_CLIENT_SECRET,
+    ),
+    microsoftTenant: settings.RELAYMAIL_MICROSOFT_TENANT,
   };
 }

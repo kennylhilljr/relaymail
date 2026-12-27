@@ -79,12 +79,23 @@ export interface MailHostStatus {
   problem: 'offline' | 'locked' | 'no-storage' | null;
   /** The providers it has a client ID for. */
   signIns: readonly SignInProvider[];
+  /** Where providers send the browser back to, without the path. Null while the host can't be reached. */
+  callbackUrl: string | null;
+}
+
+/** What the user gets from Google or Microsoft for registering RelayMail there. */
+export interface ClientSettings {
+  clientId: string;
+  /** Null when the provider gave none. */
+  clientSecret: string | null;
 }
 
 /** Talks to mail servers for the UI and keeps the passwords and tokens for that. */
 export interface MailHost {
   status(): Promise<MailHostStatus>;
   accounts(): Promise<HostAccount[]>;
+  /** Makes a provider's sign-in page work. The secret never comes back out of the host. */
+  setUpSignIn(provider: SignInProvider, client: ClientSettings): Promise<void>;
   /** Opens the provider's sign-in page. Name an account to sign in to that one again. */
   signIn(provider: SignInProvider, accountId?: string): Promise<void>;
   addImap(settings: ImapSettings): Promise<HostAccount>;

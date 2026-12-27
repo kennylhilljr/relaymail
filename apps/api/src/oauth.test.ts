@@ -9,7 +9,7 @@ import type { SignInProvider } from '@relaymail/platform';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createApp } from './app';
 import { loadConfig } from './config';
-import { CLIENT, createFakeProvider, type Answer } from './testing/fake-provider';
+import { CLIENT, createFakeProvider, PUBLIC_CLIENT, type Answer } from './testing/fake-provider';
 import { openDatabase } from './vault';
 
 const HOUR = 3_600_000;
@@ -82,14 +82,18 @@ async function signIn(server: Server, name: SignInProvider, answer?: Answer): Pr
   return (end.headers.get('Location') ?? '').replace(PAGE, '');
 }
 
-async function addAccount(server: Server, name: SignInProvider) {
-  const [, id = ''] = (await signIn(server, name)).split('/?signed-in=');
+async function addAccount(server: Server, name: SignInProvider, answer?: Answer) {
+  const [, id = ''] = (await signIn(server, name, answer)).split('/?signed-in=');
   return { id, adapter: server.adapter(id) };
 }
 
 it.each(['gmail', 'microsoft'] as const)('signs in at %s and reads mail with that', async (name) => {
   const server = startServer();
-  expect(await server.host.status()).toEqual({ problem: null, signIns: ['gmail', 'microsoft'] });
+  expect(await server.host.status()).toEqual({
+    problem: null,
+    signIns: ['gmail', 'microsoft'],
+    callbackUrl: SERVER,
+  });
   const { id, adapter } = await addAccount(server, name);
   expect(await server.host.accounts()).toEqual([
     {
@@ -198,6 +202,7 @@ it('signs in to a known account again and keeps its place', async () => {
   provider.forgetSignIns();
   const { address, back, cookie } = await begin(server, 'gmail', undefined, `?account=${id}`);
   expect(new URL(address).searchParams.get('login_hint')).toBe('alex@harborline.example');
+  expect(new URL(address).searchParams.get('prompt')).toBe('consent');
   await server.visit(back, cookie);
   expect((await server.host.accounts()).map((account) => account.id)).toEqual([id]);
   await expect(adapter.sync(null)).resolves.toMatchObject({ more: false });
@@ -217,4 +222,82 @@ it('ends on a page of its own when the Mac app started it', async () => {
   const end = await server.visit(back, cookie);
   expect(end.headers.get('Location')).toBeNull();
   expect(await end.text()).toContain('You are signed in');
+});
+
+it('says in the browser why a sign-in from the Mac app did not work', async () => {
+  const server = startServer();
+  const { back, cookie } = await begin(server, 'gmail', { deny: true }, '?app=1');
+  const text = await (await server.visit(back, cookie)).text();
+  expect(text).toContain('You are not signed in');
+  expect(text).toContain('did not give RelayMail access');
+});
+
+it.each(['gmail', 'microsoft'] as const)(
+  'keeps several accounts from %s next to each other',
+  async (name) => {
+    const server = startServer();
+    const { address } = await begin(server, name);
+    // Without this, the browser signs in whoever it already knows, and the second account never gets a chance.
+    expect(new URL(address).searchParams.get('prompt')).toContain('select_account');
+    const emails = ['alex@harborline.example', 'kim@harborline.example', 'noor@harborline.example'];
+    const added: Awaited<ReturnType<typeof addAccount>>[] = [];
+    for (const email of emails) added.push(await addAccount(server, name, { email }));
+    expect((await server.host.accounts()).map(({ email }) => email).sort()).toEqual(emails);
+    time += HOUR;
+    for (const { adapter } of added) await expect(adapter.sync(null)).resolves.toMatchObject({ more: false });
+
+    await server.host.remove(added[1]?.id ?? '');
+    expect((await server.host.accounts()).map(({ email }) => email).sort()).toEqual([emails[0], emails[2]]);
+  },
+);
+
+const bare = { RELAYMAIL_MASTER_KEY: env.RELAYMAIL_MASTER_KEY };
+
+it('takes a registration from the app, which counts at once and after a restart', async () => {
+  const server = startServer(bare);
+  expect((await server.host.status()).signIns).toEqual([]);
+  expect(await signIn(server, 'gmail').catch(() => 'nowhere to go')).toBe('nowhere to go');
+
+  await server.host.setUpSignIn('gmail', { clientId: ` ${CLIENT.id}\n`, clientSecret: CLIENT.secret });
+  await server.host.setUpSignIn('microsoft', { clientId: PUBLIC_CLIENT.id, clientSecret: null });
+  expect((await server.host.status()).signIns).toEqual(['gmail', 'microsoft']);
+  await addAccount(server, 'gmail');
+  const { id } = await addAccount(server, 'microsoft');
+  expect(await server.host.accounts()).toHaveLength(2);
+
+  time += HOUR;
+  await expect(startServer(bare).adapter(id).sync(null)).resolves.toMatchObject({ more: false });
+});
+
+it('prefers the registration from the app to the one in the settings', async () => {
+  const server = startServer({ ...env, RELAYMAIL_GOOGLE_CLIENT_SECRET: 'outdated' });
+  expect(await signIn(server, 'gmail')).toBe('/?sign-in-error=client-refused');
+  await server.host.setUpSignIn('gmail', { clientId: CLIENT.id, clientSecret: CLIENT.secret });
+  expect(await signIn(server, 'gmail')).toContain('signed-in=gmail-');
+});
+
+it('saves no registration with a mistake that can be seen', async () => {
+  const { host } = startServer(bare);
+  const google = (clientSecret: string | null) =>
+    host.setUpSignIn('gmail', { clientId: CLIENT.id, clientSecret });
+  const microsoft = (clientId: string, clientSecret: string | null) =>
+    host.setUpSignIn('microsoft', { clientId, clientSecret });
+  await expect(google('mistyped')).rejects.toThrow('Google doesn’t know');
+  await expect(google(null)).rejects.toThrow('needs the client secret');
+  await expect(microsoft('RelayMail', null)).rejects.toThrow('not an application ID');
+  await expect(microsoft(CLIENT.id, PUBLIC_CLIENT.id)).rejects.toThrow('ID of the secret');
+  expect((await host.status()).signIns).toEqual([]);
+
+  // Without a connection there is nobody to ask, and that says nothing about the registration.
+  isOffline = true;
+  await google('mistyped');
+  expect((await host.status()).signIns).toEqual(['gmail']);
+});
+
+it('lets no other website change the registration', async () => {
+  const { visit, host } = startServer(bare);
+  const body = JSON.stringify({ clientId: CLIENT.id, clientSecret: CLIENT.secret });
+  const headers = { Origin: 'https://evil.example', 'Content-Type': 'application/json' };
+  expect((await visit('/api/sign-ins/gmail', { method: 'PUT', headers, body })).status).toBe(403);
+  expect((await host.status()).signIns).toEqual([]);
 });

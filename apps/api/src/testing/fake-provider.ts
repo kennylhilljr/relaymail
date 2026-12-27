@@ -3,7 +3,9 @@ import { Hono, type Context, type Next } from 'hono';
 import type { Fetch } from '../outgoing';
 
 /** What RelayMail is registered as at both providers. */
-export const CLIENT = { id: 'relaymail-test', secret: 'secret-of-the-client' };
+export const CLIENT = { id: '11111111-aaaa-4bbb-8ccc-222222222222', secret: 'secret-of-the-client' };
+/** Registered at Microsoft as an app on somebody's computer, which must not send a secret. */
+export const PUBLIC_CLIENT = { id: '33333333-aaaa-4bbb-8ccc-444444444444' };
 const REDIRECT = /^http:\/\/localhost:7993\/api\/oauth\/(gmail|microsoft)\/callback$/;
 
 /** What the person does on the provider's page. */
@@ -11,6 +13,13 @@ export interface Answer {
   deny?: boolean;
   /** The permissions that stay ticked. All of them if this is left out. */
   scope?: string;
+  /** Who signs in. */
+  email?: string;
+}
+
+interface Grant {
+  scope: string;
+  email: string;
 }
 
 /**
@@ -18,46 +27,50 @@ export interface Answer {
  * everyone who comes with a valid token.
  */
 export function createFakeProvider() {
-  const codes = new Map<string, { challenge: string; redirectUri: string; scope: string }>();
-  /** The permissions that belong to each refresh token. */
-  const refreshTokens = new Map<string, string>();
-  const accessTokens = new Set<string>();
+  const codes = new Map<string, { challenge: string; redirectUri: string; grant: Grant }>();
+  /** Who each token belongs to. */
+  const refreshTokens = new Map<string, Grant>();
+  const accessTokens = new Map<string, Grant>();
   const requests: string[] = [];
 
-  function issue(scope: string, withRefreshToken: boolean) {
+  function issue(grant: Grant, withRefreshToken: boolean) {
     const token = `access-${randomUUID()}`;
-    accessTokens.add(token);
-    const answer = { access_token: token, token_type: 'Bearer', expires_in: 3600, scope };
+    accessTokens.set(token, grant);
+    const answer = { access_token: token, token_type: 'Bearer', expires_in: 3600, scope: grant.scope };
     if (!withRefreshToken) return answer;
     const refreshToken = `refresh-${randomUUID()}`;
-    refreshTokens.set(refreshToken, scope);
+    refreshTokens.set(refreshToken, grant);
     return { ...answer, refresh_token: refreshToken };
   }
 
   /** Microsoft replaces the refresh token each time it is used. Google keeps the first one. */
   const tokenEndpoint = (rotates: boolean) => async (c: Context) => {
     const form = new URLSearchParams(await c.req.text());
-    if (form.get('client_id') !== CLIENT.id || form.get('client_secret') !== CLIENT.secret) {
+    const isPublic = rotates && form.get('client_id') === PUBLIC_CLIENT.id && !form.has('client_secret');
+    const isKnown = form.get('client_id') === CLIENT.id && form.get('client_secret') === CLIENT.secret;
+    if (!isPublic && !isKnown) {
       return c.json({ error: 'invalid_client' }, 401);
     }
     if (form.get('grant_type') === 'refresh_token') {
       const used = form.get('refresh_token') ?? '';
-      const scope = refreshTokens.get(used);
-      if (scope === undefined) return c.json({ error: 'invalid_grant' }, 400);
+      const grant = refreshTokens.get(used);
+      if (!grant) return c.json({ error: 'invalid_grant' }, 400);
       if (rotates) refreshTokens.delete(used);
-      return c.json(issue(scope, rotates));
+      return c.json(issue(grant, rotates));
     }
     const code = codes.get(form.get('code') ?? '');
     codes.delete(form.get('code') ?? '');
     const verifier = form.get('code_verifier') ?? '';
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     const isRight = code?.challenge === challenge && code.redirectUri === form.get('redirect_uri');
-    return isRight ? c.json(issue(code.scope, true)) : c.json({ error: 'invalid_grant' }, 400);
+    return isRight ? c.json(issue(code.grant, true)) : c.json({ error: 'invalid_grant' }, 400);
   };
 
+  const visitor = (c: Context) =>
+    accessTokens.get(c.req.header('Authorization')?.replace('Bearer ', '') ?? '');
+
   async function needToken(c: Context, next: Next) {
-    const token = c.req.header('Authorization')?.replace('Bearer ', '') ?? '';
-    if (accessTokens.has(token)) return next();
+    if (visitor(c)) return next();
     return c.json({ error: { code: 401, message: 'Invalid credentials' } }, 401);
   }
 
@@ -74,7 +87,7 @@ export function createFakeProvider() {
   gmail.use(needToken);
   gmail.get('/settings/sendAs', (c) =>
     c.json({
-      sendAs: [{ sendAsEmail: 'alex@harborline.example', displayName: 'Alex Rivera', isPrimary: true }],
+      sendAs: [{ sendAsEmail: visitor(c)?.email, displayName: 'Alex Rivera', isPrimary: true }],
     }),
   );
   gmail.get('/profile', (c) => c.json({ historyId: '1' }));
@@ -84,7 +97,7 @@ export function createFakeProvider() {
   const graph = app.basePath('/graph.microsoft.com/v1.0/me');
   graph.use(needToken);
   graph.get('/', (c) =>
-    c.json({ displayName: 'Alex Rivera', mail: null, userPrincipalName: 'alex@harborline.example' }),
+    c.json({ displayName: 'Alex Rivera', mail: null, userPrincipalName: visitor(c)?.email }),
   );
   graph.get('/mailFolders', (c) => c.json({ value: [{ id: 'folder-1', displayName: 'Inbox' }] }));
   graph.get('/mailFolders/inbox', (c) => c.json({ id: 'folder-1' }));
@@ -104,11 +117,12 @@ export function createFakeProvider() {
     requests,
 
     /** Plays the person at the provider's page. Returns the address that the browser is sent back to. */
-    answer(address: string, { deny = false, scope }: Answer = {}): string {
+    answer(address: string, { deny = false, scope, email = 'alex@harborline.example' }: Answer = {}): string {
       const { searchParams } = new URL(address);
       const asked = (name: string) => searchParams.get(name) ?? '';
       const redirectUri = asked('redirect_uri');
-      if (asked('client_id') !== CLIENT.id || !REDIRECT.test(redirectUri)) throw new Error('Unknown client');
+      const isKnown = [CLIENT.id, PUBLIC_CLIENT.id].includes(asked('client_id'));
+      if (!isKnown || !REDIRECT.test(redirectUri)) throw new Error('Unknown client');
       if (asked('response_type') !== 'code' || asked('code_challenge_method') !== 'S256') {
         throw new Error('Not an authorization code flow with PKCE');
       }
@@ -116,7 +130,8 @@ export function createFakeProvider() {
       if (deny) result.set('error', 'access_denied');
       else {
         const code = `code-${randomUUID()}`;
-        codes.set(code, { challenge: asked('code_challenge'), redirectUri, scope: scope ?? asked('scope') });
+        const grant = { scope: scope ?? asked('scope'), email };
+        codes.set(code, { challenge: asked('code_challenge'), redirectUri, grant });
         result.set('code', code);
       }
       return `${redirectUri}?${result.toString()}`;

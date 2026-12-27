@@ -58,6 +58,7 @@ Run typecheck, lint and test before you call a change done. After a change to th
 - Real accounts run in `apps/api`, the only place with passwords and tokens. The apps use `createRemoteAdapter`, which passes every operation on to the server. Code that only the server needs is exported from `@relaymail/mail-core/providers`.
 - Errors are one of the classes in `types.ts`. They decide what happens next: try again, sign in again, start over, or give up on this one change. An `UncertainError` stands for a message that may have gone out, and only the user can check that.
 - The app repeats a request when it can't know whether the first one arrived. Applying a change twice has to be harmless, and `sent-log.ts` makes sure a message goes out once.
+- What RelayMail is registered as at Google and Microsoft can be saved in the app. It goes into the vault, counts without a restart and goes before the environment variables. The client secret follows the same rule as a token: it never returns to the UI and is never logged.
 - Tests use the fake identity server and the in-memory mail servers in `apps/api/src/testing`. They never touch a real account.
 
 ## Calendar and notes

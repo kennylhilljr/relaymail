@@ -109,7 +109,12 @@ function firstPage(accountId: string, letters: readonly Letter[]) {
 export class FakeServer {
   isRunning = true;
   isSignedOut = false;
-  accounts: object[] = [];
+  accounts: { id: string }[] = [];
+  /** Who signs in on the provider's page, one after the other. */
+  readonly people = [google, { ...google, id: 'gmail-2', email: 'kim@studio.example' }];
+  /** The providers that are set up, and what the page sent for the last one. */
+  signIns = ['gmail'];
+  registered: unknown = null;
   /** More mail for every account. The folder is one of those in `firstPage`. */
   letters: Letter[] = [];
   added: unknown = null;
@@ -142,10 +147,19 @@ export class FakeServer {
     // Whatever runs at the address instead answers with a web page.
     const breakOff = () => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
     if (!this.isRunning) return breakOff();
-    if (pathname === '/api/status') return json({ problem: null, signIns: ['gmail'] });
-    if (pathname === '/api/oauth/gmail/start') {
-      this.accounts = [google];
-      return route.fulfill({ status: 302, headers: { location: '/?signed-in=gmail-1' } });
+    if (pathname === '/api/status') return json({ problem: null, signIns: this.signIns });
+    if (pathname.startsWith('/api/sign-ins/')) {
+      this.registered = request.postDataJSON();
+      const { clientSecret } = this.registered as { clientSecret: string | null };
+      const message = 'Google doesn’t know this client ID and secret. Copy both again.';
+      if (clientSecret === 'wrong') return json({ error: { code: 'failed', message } });
+      this.signIns = [...this.signIns, pathname.split('/')[3] ?? ''];
+      return json({ ok: true });
+    }
+    if (/^\/api\/oauth\/\w+\/start$/.test(pathname)) {
+      const next = this.people[this.accounts.length] ?? google;
+      this.accounts = [...this.accounts, next];
+      return route.fulfill({ status: 302, headers: { location: `/?signed-in=${next.id}` } });
     }
     if (pathname === '/api/accounts' && request.method() === 'GET') return json({ accounts: this.accounts });
     if (pathname === '/api/accounts') {

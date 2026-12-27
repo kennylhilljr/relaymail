@@ -1,11 +1,12 @@
 import type { MailHostStatus, SignInProvider } from '@relaymail/platform';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMailHost } from '../app/queries';
 import { useRuntime } from '../app/runtime-context';
 import { Button } from '../components/ui/button';
 import { useUi } from '../state/ui';
 import { ImapForm } from './imap-form';
 import { SettingsNotice, SettingsRow, SettingsSection } from './settings-parts';
+import { SignInSetup } from './sign-in-setup';
 
 const SIGN_INS: readonly { provider: SignInProvider; label: string; company: string }[] = [
   { provider: 'gmail', label: 'Gmail', company: 'Google' },
@@ -25,7 +26,8 @@ export function AddAccount() {
   const { actions } = useRuntime();
   const status = useMailHost();
   const signInProblem = useUi((ui) => ui.signInProblem);
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [opened, setOpened] = useState<SignInProvider | 'imap' | null>(null);
+  const toggle = (form: SignInProvider | 'imap') => setOpened(opened === form ? null : form);
   const isReady = status?.problem === null;
 
   return (
@@ -34,25 +36,50 @@ export function AddAccount() {
       {status?.problem && <SettingsNotice>{HOST_PROBLEMS[status.problem]}</SettingsNotice>}
       {SIGN_INS.map(({ provider, label, company }) => {
         const isOffered = status?.signIns.includes(provider) ?? false;
+        const hint = isOffered
+          ? `You sign in on a page from ${company}. To add another account, sign in again and choose that one.`
+          : provider === 'gmail'
+            ? 'Quickest with an app password, one per address. Google’s own sign-in page has to be set up once.'
+            : 'Microsoft’s sign-in page has to be set up once. After that, you can add any number of accounts.';
         return (
-          <SettingsRow
-            key={provider}
-            label={label}
-            hint={
-              isReady && !isOffered
-                ? `The RelayMail server needs a client ID from ${company} first. docs/accounts.md shows how to get one.${provider === 'gmail' ? ' Or choose “Another provider” below and use a Gmail app password.' : ''}`
-                : `You sign in on a page from ${company}. RelayMail never sees your password.`
-            }
-          >
-            <Button
-              variant="outline"
-              aria-label={`Sign in with ${company}`}
-              disabled={!isReady || !isOffered}
-              onClick={() => void actions.signIn(provider)}
-            >
-              Sign in
-            </Button>
-          </SettingsRow>
+          <Fragment key={provider}>
+            <SettingsRow label={label} hint={hint}>
+              <div className="flex gap-2">
+                {provider === 'gmail' && !isOffered && (
+                  <Button variant="outline" disabled={!isReady} onClick={() => setOpened('imap')}>
+                    Use an app password
+                  </Button>
+                )}
+                <Button
+                  variant={isOffered ? 'ghost' : 'outline'}
+                  aria-label={isOffered ? `Change setup for ${company}` : `Set up sign-in with ${company}`}
+                  aria-expanded={opened === provider}
+                  disabled={!isReady}
+                  onClick={() => toggle(provider)}
+                >
+                  {isOffered ? 'Change setup' : 'Set up sign-in'}
+                </Button>
+                {isOffered && (
+                  <Button
+                    variant="outline"
+                    aria-label={`Sign in with ${company}`}
+                    disabled={!isReady}
+                    onClick={() => void actions.signIn(provider)}
+                  >
+                    Sign in
+                  </Button>
+                )}
+              </div>
+            </SettingsRow>
+            {opened === provider && (
+              <SignInSetup
+                provider={provider}
+                company={company}
+                callbackUrl={status?.callbackUrl ?? 'http://localhost:7993'}
+                onClose={() => setOpened(null)}
+              />
+            )}
+          </Fragment>
         );
       })}
       <SettingsRow
@@ -61,14 +88,14 @@ export function AddAccount() {
       >
         <Button
           variant="outline"
-          aria-expanded={isFormOpen}
+          aria-expanded={opened === 'imap'}
           disabled={!isReady}
-          onClick={() => setIsFormOpen(!isFormOpen)}
+          onClick={() => toggle('imap')}
         >
           Set up
         </Button>
       </SettingsRow>
-      {isFormOpen && <ImapForm onCancel={() => setIsFormOpen(false)} />}
+      {opened === 'imap' && <ImapForm onCancel={() => setOpened(null)} />}
     </SettingsSection>
   );
 }

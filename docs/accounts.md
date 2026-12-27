@@ -11,7 +11,9 @@ pnpm install
 pnpm start
 ```
 
-Click "Connect your mail" at the top, or go to Settings > Accounts. Accounts with a password can be added right away. Gmail and Outlook with their own sign-in pages need one more step each, described below.
+Click "Connect your mail" at the top, or go to Settings > Accounts. You can add as many accounts of each kind as you like.
+
+Accounts with an app password can be added right away, and Gmail is one of them. The sign-in pages of Google and Microsoft have to be set up once each. The settings page walks you through that, and the sections below say more about it.
 
 Always use exactly http://localhost:7993. With `127.0.0.1` in it, signing in doesn't work, because the browser treats the two as different sites. If another program already has port 7993, set `RELAYMAIL_API_PORT` in `.env` to a free one and use it here and in the redirect addresses below. The Mac app only knows 7993.
 
@@ -19,7 +21,7 @@ Don't read your mail with `pnpm dev`, which is meant for work on the code. Its p
 
 ## Where the settings go
 
-The sections below ask you to fill in lines of a settings file called `.env`. It is `~/.relaymail/.env`, and both the Mac app and `pnpm start` read it. Make it once, from the project folder:
+Most people need no settings file. What you enter in the app is saved, encrypted, in `~/.relaymail`. Some of the settings below have no place in the app, though, and go into a file called `.env`. It is `~/.relaymail/.env`, and both the Mac app and `pnpm start` read it. Make it once, from the project folder:
 
 ```bash
 mkdir -p ~/.relaymail
@@ -39,18 +41,22 @@ Don't lose or change the key, or the server can no longer read what it saved. Th
 
 ## Gmail and Google Workspace
 
-The quick way is an app password. Turn on 2-Step Verification, make a password at https://myaccount.google.com/apppasswords, and add the account under "Another provider". A Workspace administrator can switch this off.
+The quick way is an app password. Turn on 2-Step Verification, make a password at https://myaccount.google.com/apppasswords, and click "Use an app password" next to Gmail. Once Google's sign-in page is set up, that button is gone, and "Another provider" opens the same form. Every address needs its own app password. For a Workspace address with your own domain, open "Server settings" and enter `imap.gmail.com` and `smtp.gmail.com`. A Workspace administrator can switch app passwords off.
 
-The other way is Google's own sign-in page. Google lets an app read mail that way only after somebody has registered it, so you register your own copy. It costs nothing.
+The other way is Google's own sign-in page. Google lets an app read mail that way only after somebody has registered it, so you register your own copy. It costs nothing, and you do it once, however many addresses you have. Click "Set up sign-in" next to Gmail and follow the steps there:
 
 1. Create a project at https://console.cloud.google.com/projectcreate.
 2. Turn on the Gmail API for it at https://console.cloud.google.com/apis/library/gmail.googleapis.com.
 3. Open https://console.cloud.google.com/auth/overview, click "Get started" and fill in a name and your address. Choose the audience "External", or "Internal" if you have Google Workspace and only want accounts of your organization.
-4. For "External", go to "Audience" and add your Gmail address under "Test users".
+4. For "External", go to "Audience" and click "Publish app".
 5. Go to "Clients", click "Create client" and choose the type "Web application". Under "Authorized redirect URIs", add `http://localhost:7993/api/oauth/gmail/callback`.
-6. Google shows the client secret only this one time. Copy it and the client ID into `.env`, after `RELAYMAIL_GOOGLE_CLIENT_SECRET=` and `RELAYMAIL_GOOGLE_CLIENT_ID=`, and start RelayMail again.
+6. Google shows the client secret only this one time. Copy it and the client ID into RelayMail and click "Save and sign in". RelayMail asks Google whether they are right before it saves them.
 
-While the app has the status "Testing", [Google ends every sign-in after seven days](https://support.google.com/cloud/answer/15549945). To stop that, click "Publish app" under "Audience". You don't have to send the app in for review as long as [fewer than 100 people use it](https://support.google.com/cloud/answer/13464323), but Google then shows a warning about an unverified app that you have to click past.
+You don't have to send the app in for review as long as [fewer than 100 people use it](https://support.google.com/cloud/answer/13464323), but Google then shows a warning about an unverified app that you have to click past.
+
+If you leave the app in the status "Testing", you have to add every Gmail address you want to use under "Test users", and [Google ends every sign-in after seven days](https://support.google.com/cloud/answer/15549945).
+
+To add another address, click "Sign in" again and choose it on Google's page.
 
 Google also has a "Personal mode" for apps that only their owner uses, without the warning and the review. Its help pages don't say whether that works with the client type RelayMail needs, and it hasn't been tried.
 
@@ -62,16 +68,22 @@ Microsoft wants a registration too. For that you need [an Azure account with a s
 
 1. Open https://entra.microsoft.com, go to Entra ID > App registrations and select "New registration".
 2. Choose "Any Entra ID Tenant + Personal Microsoft accounts" as supported account types, and register the app.
-3. Copy the "Application (client) ID" into `.env`, after `RELAYMAIL_MICROSOFT_CLIENT_ID=`.
-4. Under "Authentication", add a redirect URI for the platform "Web": `http://localhost:7993/api/oauth/microsoft/callback`.
-5. Under "Certificates & secrets", select "New client secret". Copy its "Value", which Microsoft shows only once, into `.env` after `RELAYMAIL_MICROSOFT_CLIENT_SECRET=`.
-6. Start RelayMail again.
+3. Under "Authentication", add the platform "Mobile and desktop applications" with the redirect URI `http://localhost:7993/api/oauth/microsoft/callback`.
+4. Copy the "Application (client) ID" from the overview into RelayMail, under "Set up sign-in" next to Outlook, and click "Save and sign in".
 
-The secret runs out after the time you chose, [two years at most](https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-credentials). Then make a new one and replace it in `.env`.
+This platform has no client secret, so leave that field empty. Microsoft shows only on its sign-in page whether it knows the ID.
 
-If you allowed fewer kinds of accounts in step 2, set `RELAYMAIL_MICROSOFT_TENANT`: to `consumers` for personal accounts only, to `organizations` for work and school accounts only, or to the ID of your tenant. A work or school account may also need its administrator to approve the app.
+To add another address, click "Sign in" again and choose it on Microsoft's page.
+
+If you already registered RelayMail for the platform "Web", you can keep that and enter its client secret too. A secret runs out after the time you chose, [two years at most](https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-credentials). Then make a new one and enter it under "Change setup".
+
+If you allowed fewer kinds of accounts in step 2, set `RELAYMAIL_MICROSOFT_TENANT` in `.env`: to `consumers` for personal accounts only, to `organizations` for work and school accounts only, or to the ID of your tenant. A work or school account may also need its administrator to approve the app.
 
 RelayMail asks Microsoft for `User.Read`, `Mail.ReadWrite`, `Mail.Send`, `MailboxSettings.Read` and `offline_access`. The last one lets it stay signed in.
+
+## The registration in the settings file
+
+Instead of entering a client ID and secret in the app, you can put them into `.env`, for example to set up a server without opening it. What was saved in the app goes before that. If you change to another registration, sign in to its accounts again, because Google and Microsoft tie every sign-in to the registration it was made with.
 
 ## Everyone else, through IMAP
 
@@ -87,7 +99,7 @@ RelayMail knows the servers of the providers in this table. For any other addres
 | WEB.DE      | Switch on POP3 and IMAP in the settings                                                                                      | [Servers](https://hilfe.web.de/pop-imap/imap/imap-serverdaten.html)                                                                    |
 | mail.com    | Get Premium and switch on IMAP in the settings                                                                               | [Servers](https://support.mail.com/pop-imap/imap/server.html), [settings](https://support.mail.com/pop-imap/toggle.html)               |
 | Proton Mail | Run Proton Mail Bridge, which needs a paid plan, on the same computer as the RelayMail server. Use the password Bridge shows | [Bridge](https://proton.me/support/imap-smtp-and-pop3-setup)                                                                           |
-| Gmail       | Better sign in with Google as described above. Otherwise make an app password, which needs 2-Step Verification               | [Servers](https://developers.google.com/workspace/gmail/imap/imap-smtp), [password](https://support.google.com/accounts/answer/185833) |
+| Gmail       | Turn on 2-Step Verification and make an app password                                                                         | [Servers](https://developers.google.com/workspace/gmail/imap/imap-smtp), [password](https://support.google.com/accounts/answer/185833) |
 
 Outlook.com, Hotmail and Live addresses [no longer accept a password](https://support.microsoft.com/en-us/office/pop-imap-and-smtp-settings-for-outlook-com-d088b986-291d-42b8-9564-9c414e2aa040) from mail apps. They need the registration from the section before.
 
@@ -116,7 +128,7 @@ RELAYMAIL_ACCESS_PASSWORD=
 
 The browser asks for the password, and the user name can be anything. Nothing stops strangers from guessing, so don't use one that you made up yourself. RelayMail is made for one person: whoever knows the password sees every account.
 
-Register `https://mail.example.com/api/oauth/gmail/callback` and `https://mail.example.com/api/oauth/microsoft/callback` as redirect addresses instead of the ones above.
+Register `https://mail.example.com/api/oauth/gmail/callback` and `https://mail.example.com/api/oauth/microsoft/callback` as redirect addresses instead of the ones above. The settings page shows the right ones. At Microsoft, choose the platform "Web" and make a client secret, because the server is not a program on your own computer.
 
 ## Good to know
 
