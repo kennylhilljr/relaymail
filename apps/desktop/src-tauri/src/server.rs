@@ -20,7 +20,7 @@ const PORT: u16 = 7993;
 const SERVER: &str = "http://127.0.0.1:7993";
 
 /// The server that came with the app. It ends when the pipe in here closes, which also happens after a crash.
-pub struct OwnServer(#[allow(dead_code)] Option<Child>);
+pub struct OwnServer(#[allow(dead_code)] pub Option<Child>);
 
 /// Starts the server that is built into the app and waits until it answers. One that already runs is used as it is.
 pub fn start(app: &AppHandle) -> tauri::Result<OwnServer> {

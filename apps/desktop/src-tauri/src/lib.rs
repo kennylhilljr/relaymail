@@ -76,7 +76,8 @@ pub fn run() {
         .setup(|app| {
             app.manage(server::Server::new()?);
             // Before the window opens, or the page would find no accounts and show the demo.
-            app.manage(server::start(app.handle())?);
+            // Without its server the app still opens, and the settings say that it can't be reached.
+            app.manage(server::start(app.handle()).unwrap_or(server::OwnServer(None)));
             app.manage(http::Http::new()?);
             let config = app.path().app_config_dir()?;
             app.manage(ai::SavedPolicy::open(config.join("ai-policy.json")));
