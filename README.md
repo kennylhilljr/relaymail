@@ -11,7 +11,7 @@
 
 RelayMail is an email client for the browser and macOS. It has Gmail's keyboard-driven threads and labels, and Outlook's split panes, folders and task drawer. It starts on demo mail, so you can try everything before you connect an account.
 
-An assistant sums up conversations, drafts replies and answers questions about your mail. It runs on your own computer through Ollama, or on Gemini, Claude or GPT with your own key. There is also a calendar, and there are notes, which can include those of your iPhone.
+An assistant sums up conversations, drafts replies and answers questions about your mail. It runs on your own computer through Ollama, or on Gemini, Claude or GPT with your own key. Claude Desktop and Claude Code can use your mail too, on your Claude plan. There is also a calendar, and there are notes, which can include those of your iPhone.
 
 ## Run it
 

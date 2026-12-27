@@ -88,8 +88,17 @@ These rules hold from the first line of AI code, including tests and debug code.
 4. API keys and OAuth tokens never return to the UI after they are saved. The host adds them to requests.
 5. Keys, tokens and mail content are never logged. `console` is a lint error for that reason.
 6. AI code outside `packages/ai-core` is a lint error, and so is importing AI SDK telemetry or its hosted gateway.
-7. The AI has no tools. It can suggest a reply or a task, but only a click sends or saves anything.
+7. The assistant has no tools. It can suggest a reply or a task, but only a click sends or saves anything. Claude's own apps are the one exception, see below, and they can't send either.
 8. A suggested answer may only draw on mail that everybody who gets it has seen. `mailForAnswer` picks it.
+
+## Claude's own apps
+
+Claude Desktop and Claude Code can use RelayMail over the Model Context Protocol, on the plan of the user. RelayMail itself never signs in to a Claude plan, because [Anthropic doesn't allow that](https://code.claude.com/docs/en/legal-and-compliance).
+
+- `packages/ai-core/src/claude.ts` lists the tools. None of them sends, deletes or changes mail, and none may be added that does. `save_draft` can answer a conversation, but not add anybody to it, because the answer quotes it.
+- Claude starts the server program with `--claude=<port>`, which runs `claude-bridge.ts`. That asks the server that is already running, `claude.ts` there passes the question on to the open page, and `app/claude-connection.ts` in `packages/ui` answers from the store.
+- It is off until the user switches it on. `isClaudeAllowed` decides, and Local-Only Mode is checked again in the server and in Rust. Spam and Trash are never shown.
+- The bridge speaks over standard output, so nothing else may write there.
 
 ## Mail from strangers
 

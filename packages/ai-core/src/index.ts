@@ -1,5 +1,6 @@
 export * from './budget';
 export * from './catalog';
+export * from './claude';
 export * from './cloud-models';
 export * from './errors';
 export * from './host';

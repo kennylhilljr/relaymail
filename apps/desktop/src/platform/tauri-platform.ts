@@ -1,3 +1,4 @@
+import { createServerClaude } from '@relaymail/ai-core';
 import { createServerHost, createServerNotes, type ServerConnection } from '@relaymail/mail-core';
 import type { HostCommand, Platform, SqlDriver } from '@relaymail/platform';
 import { invoke } from '@tauri-apps/api/core';
@@ -39,6 +40,7 @@ export function createTauriPlatform(): Platform {
     mail,
     ai: createTauriAiHost(),
     notes: createServerNotes(request),
+    claude: createServerClaude(request),
     openStorage: async () => ({ kind: 'sqlite', driver: await openDatabase() }),
     async notify(request) {
       const granted = (await isPermissionGranted()) || (await requestPermission()) === 'granted';

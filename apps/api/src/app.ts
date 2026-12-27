@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { ClaudeQuestionSchema, ClaudeReplySchema } from '@relaymail/ai-core/claude';
 import { ApiKeySchema, HostError, HostPolicySchema, PageRequestSchema } from '@relaymail/ai-core/host';
 import {
   describeError,
@@ -21,6 +22,8 @@ import { z } from 'zod';
 import { createAccounts } from './accounts';
 import { createAiProxy } from './ai';
 import { createAppleNotes } from './apple-notes';
+import { createClaudeRelay } from './claude';
+import { setupFor } from './claude-bridge';
 import { isLoopback, type ApiConfig } from './config';
 import { askPassword, onlyOwnPage } from './guard';
 import type { Network } from './imap/connection';
@@ -97,6 +100,7 @@ export function createApp({
     return accounts;
   };
   const ai = createAiProxy(vault, fetch);
+  const claude = createClaudeRelay(() => ai.policy()?.localOnly ?? false);
 
   const app = new Hono();
   app.get('/api/health', (c) => c.json({ ok: true }));
@@ -168,6 +172,25 @@ export function createApp({
   app.post('/api/ai/request', async (c) =>
     ai.send(PageRequestSchema.parse(await readBody(c)), c.req.raw.signal),
   );
+
+  app.post('/api/claude/ask', async (c) => {
+    const { tool, input } = ClaudeQuestionSchema.parse(await readBody(c));
+    return c.json(await claude.ask(tool, input));
+  });
+
+  app.post('/api/claude/next', async (c) => c.json({ request: await claude.next(c.req.raw.signal) }));
+
+  app.post('/api/claude/answer', async (c) => {
+    const { id, answer } = ClaudeReplySchema.parse(await readBody(c));
+    claude.answer(id, answer);
+    return c.json({ ok: true });
+  });
+
+  app.post('/api/claude/setup', (c) => {
+    // The bridge only talks to a server on its own computer.
+    const isHere = isLoopback(new URL(config.publicUrl).hostname);
+    return c.json({ setup: isHere ? setupFor(config.port) : null });
+  });
 
   /** Ends a sign-in where it began, in the web page or in the Mac app. */
   function leave(c: Context, startedIn: string, result: { id: string } | { code: string }): Response {

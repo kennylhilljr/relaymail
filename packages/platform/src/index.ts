@@ -126,6 +126,33 @@ export interface NotesHost {
   show(id: string): Promise<void>;
 }
 
+/** Something that one of Claude's own apps wants to know. */
+export interface ClaudeRequest {
+  id: string;
+  tool: 'search_mail' | 'read_conversation' | 'list_calendar' | 'save_draft';
+  input: unknown;
+}
+
+export interface ClaudeAnswer {
+  text: string;
+  isError: boolean;
+}
+
+/** The program that Claude's apps have to start to reach RelayMail. */
+export interface ClaudeSetup {
+  command: string;
+  args: string[];
+}
+
+/** Brings questions from Claude Desktop and Claude Code to the UI, which has the mail. */
+export interface ClaudeHost {
+  /** Waits a while for a question. Null when there was none. */
+  next(): Promise<ClaudeRequest | null>;
+  answer(id: string, answer: ClaudeAnswer): Promise<void>;
+  /** Null when RelayMail runs on another computer than Claude. */
+  setup(): Promise<ClaudeSetup | null>;
+}
+
 export interface SqlDriver {
   execute(sql: string, params?: readonly unknown[]): Promise<void>;
   select<Row>(sql: string, params?: readonly unknown[]): Promise<Row[]>;
@@ -146,6 +173,7 @@ export interface Platform {
   readonly mail: MailHost;
   readonly ai: AiHost;
   readonly notes: NotesHost;
+  readonly claude: ClaudeHost;
   openStorage(): Promise<StorageBackend>;
   notify(request: NotificationRequest): Promise<void>;
   setUnreadCount(count: number): Promise<void>;

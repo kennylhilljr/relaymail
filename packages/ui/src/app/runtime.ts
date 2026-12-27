@@ -21,6 +21,7 @@ import { createAccountActions, type AccountActions } from './account-actions';
 import { createAiActions, type AiActions } from './ai-actions';
 import { createAiSetupActions, type AiSetupActions } from './ai-setup-actions';
 import { startBackgroundWork } from './background';
+import { createClaudeConnection } from './claude-connection';
 import { createComposeActions, type ComposeActions } from './compose-actions';
 import { demoFiles, seedDemo } from './demo';
 import { createMailActions, type MailActions } from './mail-actions';
@@ -132,6 +133,7 @@ async function start(platform: Platform): Promise<Runtime> {
     engine,
     platform,
     sortArrivals: (messages) => runtime.actions.sortArrivals(messages),
+    serveClaude: () => createClaudeConnection(services, runtime.actions).serve(),
     reloadSettings() {
       for (const reload of reloads) reload();
     },

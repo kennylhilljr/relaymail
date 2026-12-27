@@ -23,6 +23,7 @@ import { Button } from '../components/ui/button';
 import { Select } from '../components/ui/input';
 import { Switch } from '../components/ui/switch';
 import { choiceFor, describeError, useAi, useAiSettings, useAiState } from '../state/ai';
+import { ClaudeSection } from './claude-section';
 import { DownloadProgress } from './download-progress';
 import { LimitsButton } from './limits-button';
 import { SettingsNotice, SettingsRow, SettingsSection } from './settings-parts';
@@ -196,6 +197,7 @@ export function AssistantPage() {
         <MeaningRow />
         <DownloadProgress />
       </SettingsSection>
+      <ClaudeSection />
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { createServerAiHost } from '@relaymail/ai-core';
+import { createServerAiHost, createServerClaude } from '@relaymail/ai-core';
 import { createServerHost, createServerNotes } from '@relaymail/mail-core';
 import type { Platform } from '@relaymail/platform';
 
@@ -23,6 +23,7 @@ export function createWebPlatform(): Platform {
       },
     }),
     notes: createServerNotes((path, init) => fetch(path, init)),
+    claude: createServerClaude((path, init) => fetch(path, init)),
     openStorage: () => Promise.resolve({ kind: 'indexeddb', name: 'relaymail' }),
     async notify({ title, body }) {
       if (!('Notification' in window)) return;

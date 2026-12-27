@@ -37,6 +37,8 @@ export const AiSettingsSchema = z.object({
   autoTriage: z.string().nullable(),
   /** Ollama model that ranks mail by meaning when the user asks a question. */
   embeddingModel: z.string().nullable(),
+  /** Claude's own apps may read mail and the calendar. Settings from before this existed don't have it. */
+  claudeConnection: z.boolean().default(false),
 });
 export type AiSettings = z.infer<typeof AiSettingsSchema>;
 
@@ -56,4 +58,5 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   },
   autoTriage: null,
   embeddingModel: null,
+  claudeConnection: false,
 };

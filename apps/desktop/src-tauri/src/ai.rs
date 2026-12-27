@@ -59,6 +59,10 @@ impl SavedPolicy {
         }
     }
 
+    pub fn is_local_only(&self) -> bool {
+        self.lock().local_only
+    }
+
     fn lock(&self) -> MutexGuard<'_, HostPolicy> {
         self.current.lock().unwrap_or_else(PoisonError::into_inner)
     }

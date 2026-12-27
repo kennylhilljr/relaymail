@@ -16,6 +16,8 @@ use tauri::{
     ipc::{InvokeBody, Request, Response},
 };
 
+use crate::ai::SavedPolicy;
+
 const PORT: u16 = 7993;
 const SERVER: &str = "http://127.0.0.1:7993";
 
@@ -83,16 +85,28 @@ fn address(path: &str) -> Option<Url> {
     (url.origin() == server.origin() && url.path().starts_with("/api/")).then_some(url)
 }
 
+/// What Claude asks for goes to Anthropic, so none of it passes in Local-Only Mode. The server reads escaped letters
+/// like plain ones, and no path that the page uses has any in this place.
+fn is_for_claude(url: &Url) -> bool {
+    url.path_segments()
+        .and_then(|mut parts| parts.nth(1))
+        .is_some_and(|part| part == "claude" || part.contains('%'))
+}
+
 /// Passes a request on and returns the body of the answer. The body holds errors too, so the status isn't needed.
 #[tauri::command]
 pub async fn server_request(
     server: State<'_, Server>,
+    policy: State<'_, SavedPolicy>,
     request: Request<'_>,
 ) -> Result<Response, String> {
     let field = |name: &str| request.headers().get(name)?.to_str().ok();
     let url = field("path")
         .and_then(address)
         .ok_or("This is no address of the RelayMail server.")?;
+    if policy.is_local_only() && is_for_claude(&url) {
+        return Err("Local-Only Mode is on.".into());
+    }
     let method: Method = field("method")
         .and_then(|name| name.parse().ok())
         .ok_or("This request has no method.")?;
@@ -137,5 +151,20 @@ mod tests {
         ] {
             assert!(address(path).is_none(), "{path}");
         }
+    }
+
+    #[test]
+    fn knows_what_is_for_claude() {
+        let check = |path: &str| is_for_claude(&address(path).unwrap());
+        for path in [
+            "/api/claude/next",
+            "/api/claude/answer",
+            "/api/x/../claude/next",
+            "/api/%63laude/next",
+        ] {
+            assert!(check(path), "{path}");
+        }
+        assert!(!check("/api/accounts/claude/sync"));
+        assert!(!check("/api/status"));
     }
 }
