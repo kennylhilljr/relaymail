@@ -1,3 +1,12 @@
+<img src="docs/assets/readme-header.svg" alt="RelayMail, one inbox for the browser and the Mac. Gmail, Outlook and IMAP accounts go through a server on your own computer into mail, calendar, notes and an assistant." width="100%">
+
+<p align="center">
+  <img alt="Runs on macOS and the web" src="https://img.shields.io/badge/runs%20on-macOS%20and%20web-0F172A?style=flat-square">
+  <a href="package.json"><img alt="Node 24 or later" src="https://img.shields.io/badge/Node-24%2B-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white"></a>
+  <a href="apps/desktop/src-tauri/Cargo.toml"><img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8D8?style=flat-square&logo=tauri&logoColor=white"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3DA639?style=flat-square"></a>
+</p>
+
 # RelayMail
 
 RelayMail is an email client for the browser and macOS. It has Gmail's keyboard-driven threads and labels, and Outlook's split panes, folders and task drawer. It starts on demo mail, so you can try everything before you connect an account.
@@ -17,7 +26,9 @@ Open http://localhost:7993.
 
 ## Connect your mail
 
-Gmail, Outlook and every provider with IMAP work. Google and Microsoft want you to register your own copy of the app first, and all accounts need a key that you make with one command. [docs/accounts.md](docs/accounts.md) goes through it step by step.
+A new copy of RelayMail shows demo mail until you add an account. Click "Connect your mail" at the top of the window.
+
+iCloud, Yahoo, Fastmail and most other providers only need your address and an app password. Gmail works that way too. To sign in on a page from Google or Microsoft instead, which Outlook.com requires, you register your own copy of the app with them first. [docs/accounts.md](docs/accounts.md) goes through it step by step.
 
 ## Set up the rest
 
@@ -32,7 +43,7 @@ You also need the Xcode Command Line Tools and Rust 1.95 or later. The first bui
 pnpm --filter desktop tauri build --bundles app
 ```
 
-The finished app is in `apps/desktop/src-tauri/target/release/bundle/macos`. Move it to your Applications folder.
+The finished app is in `apps/desktop/src-tauri/target/release/bundle/macos`. Move it to your Applications folder. It brings its own copy of the server and of Node and starts both by itself, so nothing else has to run. Build it with Node from [nodejs.org](https://nodejs.org) or from nvm, because the one from Homebrew only runs from its own folder.
 
 ## Work on the code
 
@@ -67,3 +78,7 @@ pnpm e2e
 ```
 
 `CLAUDE.md` explains how the code is laid out and which rules it has to follow.
+
+## License
+
+RelayMail is under the [MIT License](LICENSE).
