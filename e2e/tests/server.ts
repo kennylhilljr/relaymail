@@ -127,6 +127,11 @@ export class FakeServer {
   readonly keys = new Map<string, string>();
   /** What it passed on to cloud providers. */
   readonly sentToCloud: PageRequest[] = [];
+  /** What Claude asks through the server. The page takes the questions out one by one. */
+  readonly claudeAsks: { id: string; tool: string; input: object }[] = [];
+  /** How often the page looked for a question, and what it answered. */
+  claudeVisits = 0;
+  readonly claudeAnswers: { id: string; answer: { text: string; isError: boolean } }[] = [];
   /** What every cloud model writes. */
   cloudText = 'A text from the cloud.';
 
@@ -151,6 +156,7 @@ export class FakeServer {
       return json({ account: { id: 'imap-1', provider: 'imap', name, email, signature: '', servers } });
     }
     if (pathname.startsWith('/api/ai/')) return this.answerAi(route, pathname.split('/').slice(3));
+    if (pathname.startsWith('/api/claude/')) return json(this.answerClaude(pathname, request.postDataJSON()));
     if (pathname.startsWith('/api/apple-notes/')) {
       return json(
         this.answerNotes(pathname.split('/')[3] ?? '', request.postDataJSON() as Partial<NoteRequest>),
@@ -178,6 +184,18 @@ export class FakeServer {
     // Every file is this picture.
     if (operation === 'attachment') return json({ base64: PIXEL });
     return json(firstPage(accountId, this.letters));
+  }
+
+  private answerClaude(pathname: string, body: unknown): object {
+    if (pathname.endsWith('/setup')) {
+      return { setup: { command: '/opt/My Apps/node', args: ['/srv/index.mjs', '--claude=7993'] } };
+    }
+    if (pathname.endsWith('/answer')) {
+      this.claudeAnswers.push(body as FakeServer['claudeAnswers'][number]);
+      return { ok: true };
+    }
+    this.claudeVisits += 1;
+    return { request: this.claudeAsks.shift() ?? null };
   }
 
   private answerNotes(operation: string, { id, text = '', base }: Partial<NoteRequest>): object {

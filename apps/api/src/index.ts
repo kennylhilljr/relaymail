@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { createApp } from './app';
+import { askThrough, bridgePort, startBridge } from './claude-bridge';
 import { loadConfig } from './config';
 import { log } from './log';
 import { ownMasterKey } from './master-key';
@@ -35,7 +36,10 @@ function fail(message: string): void {
 if (process.argv.includes('--with-app')) process.stdin.on('close', () => process.exit()).resume();
 
 try {
-  start();
+  const port = bridgePort(process.argv);
+  if (port === null) start();
+  // Claude has started this. It talks to the server that runs already.
+  else startBridge(askThrough(port, loadConfig(process.env).password, fetch));
 } catch (error) {
   // A wrong setting is no reason to print where in the code it was noticed.
   fail(error instanceof Error ? error.message : String(error));

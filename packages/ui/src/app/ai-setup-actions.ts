@@ -274,6 +274,9 @@ export function createAiSetupActions({ platform: { ai: host } }: Services) {
     /** The model that finds mail by its meaning. Null leaves that to the words alone. */
     chooseEmbeddingModel: (embeddingModel: string | null) => useAiSettings.setState({ embeddingModel }),
 
+    /** Lets Claude's own apps read mail and the calendar, and write drafts. */
+    connectClaude: (claudeConnection: boolean) => useAiSettings.setState({ claudeConnection }),
+
     withdrawConsent(provider: AiProviderId, recipient: string) {
       changeProvider(provider, ({ consents }) => ({ consents: without(consents, recipient) }));
       endAutomation(recipient);

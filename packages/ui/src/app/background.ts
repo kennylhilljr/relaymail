@@ -89,6 +89,8 @@ interface BackgroundWork {
   engine: MailEngine;
   platform: Platform;
   sortArrivals: (messages: readonly Message[]) => Promise<void>;
+  /** Answers what Claude's own apps ask, for as long as the page is open. */
+  serveClaude: () => Promise<never>;
   reloadSettings: () => void;
 }
 
@@ -101,7 +103,7 @@ export function startBackgroundWork(work: BackgroundWork): void {
     // Whoever had the lock is gone, so a message that was still on its way was cut off.
     await engine.outbox.recover();
     runMailLoop(work);
-    return new Promise(() => undefined);
+    return work.serveClaude();
   };
   // Only one tab holds the lock, so a message is never sent twice. When that tab closes, the next one takes over.
   void navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {

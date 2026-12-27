@@ -57,6 +57,11 @@ export function blockFor(task: TaskId, ref: ModelRef, trigger: Trigger, state: A
   return hasConsent ? null : 'needs-consent';
 }
 
+/** Whether Claude's own apps get an answer. The user switches that on, and Local-Only Mode stands above it. */
+export function isClaudeAllowed({ policy, settings }: Pick<AiState, 'policy' | 'settings'>): boolean {
+  return settings.claudeConnection && !policy.localOnly;
+}
+
 /**
  * The model for a kind of work. Without a choice it is an installed one, and one that keeps mail with the user comes
  * first. Local-Only Mode uses that as well when the choice would send mail away.

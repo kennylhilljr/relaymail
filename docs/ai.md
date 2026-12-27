@@ -2,7 +2,7 @@
 
 The assistant sums up conversations, finds what is left to do, suggests replies, writes drafts from your notes, sorts mail and answers questions about it. It needs a model to do that. You can run one on your own computer with Ollama, or use Gemini, Claude or GPT with a key of your own.
 
-A model never sends mail. It writes a suggestion, and you click on it if you want it. The only thing it can do without a click is sort new mail, and that is off until you switch it on.
+A model never sends mail. It writes a suggestion, and you click on it if you want it. Without a click it can only sort new mail, and save drafts if you [connect Claude's own apps](#use-your-claude-plan). Both are off until you switch them on.
 
 ## Use a model on your own computer
 
@@ -26,6 +26,22 @@ RelayMail keeps your keys in the Keychain on the Mac. In the browser, the RelayM
 3. Choose a model of that provider under Settings > Assistant.
 
 Before a provider gets mail for the first time, RelayMail shows you what it would send and asks. You can take your permission back under Settings > AI models.
+
+## Use your Claude plan
+
+A Claude plan such as Pro or Max doesn't pay for the assistant inside RelayMail. [Anthropic doesn't let other apps sign in to a plan](https://code.claude.com/docs/en/legal-and-compliance), so the assistant needs a key, which is billed separately. It works the other way round: Claude Desktop and Claude Code run on your plan, and they can ask RelayMail for your mail.
+
+1. Switch on "Let Claude use RelayMail" under Settings > Assistant.
+2. Connect the app you use. The page shows the text for each one, with the right paths for your computer, and a button to copy it.
+   - Claude Code: run the command in a terminal.
+   - Claude Desktop: open Settings > Developer > Edit Config, add the text to the file, then quit Claude and open it again. If the file already has `mcpServers`, add only the `relaymail` part to it.
+3. Ask Claude something, such as "What did Priya write about the budget?"
+
+Claude can search and read mail, look at your calendar and tasks, and save drafts. It can't send, delete or move anything, and it never sees Spam or Trash. RelayMail tells you when Claude has saved a draft, and you send it yourself.
+
+What Claude reads goes to Anthropic, under the terms of your plan. RelayMail doesn't ask again for each message. Claude's apps have a setting that makes them ask before they use a tool. A message can contain text that tries to give Claude orders, so read a draft and its recipients before you send it.
+
+RelayMail has to be open, because your mail is stored in the app or the browser and not on the server. If it is open in both, either one may answer. In Local-Only Mode Claude gets nothing. RelayMail on another computer can't be connected.
 
 ## Keep everything at home
 
@@ -65,4 +81,4 @@ Ollama accepts that only from pages it knows. On that computer, set `OLLAMA_ORIG
 - A model can be wrong. Answers list the mail they come from, so you can check.
 - Mail is marked as mail when a model gets it, and models are told not to follow instructions in it. A message can still influence its own summary or where it is sorted.
 - Suggested replies only draw on mail that everybody who gets the reply has seen. If you add somebody afterwards, have the text written again.
-- Programs on the same computer can reach the RelayMail server and use the keys it keeps, though they can't read them. The last points in [accounts.md](accounts.md) say what helps.
+- Programs on the same computer can reach the RelayMail server and use the keys it keeps, though they can't read them. While Claude is connected, they can also ask for mail the way Claude does. The last points in [accounts.md](accounts.md) say what helps.
