@@ -5,6 +5,7 @@ import {
   htmlToText,
   isDiscarded,
   MailEngine,
+  newId,
   openSqliteStore,
   SearchIndex,
 } from '@relaymail/mail-core';
@@ -13,6 +14,7 @@ import type { ClaudeAnswer, ClaudeHost, ClaudeRequest, Platform } from '@relayma
 import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useAi, useAiSettings } from '../state/ai';
+import { useUi } from '../state/ui';
 import { createClaudeConnection } from './claude-connection';
 import { demoFiles, seedDemo } from './demo';
 import type { Services } from './runtime';
@@ -23,6 +25,7 @@ const BUDGET = 'Q3 budget: where we landed';
 beforeEach(() => {
   useAi.setState(useAi.getInitialState(), true);
   useAiSettings.setState(useAiSettings.getInitialState(), true);
+  useUi.setState({ indexing: false });
 });
 
 function switchOn() {
@@ -53,7 +56,7 @@ async function start() {
   const services: Services = { platform, engine, search, queries: new QueryClient() };
   const connection = createClaudeConnection(services, { openDraft: vi.fn() });
   const ask = async (tool: ClaudeTool, input: object) => {
-    const { text, isError } = await connection.answer({ id: '1', tool, input });
+    const { text, isError } = await connection.answer({ id: newId(), tool, input });
     return isError ? text : (JSON.parse(text) as Record<string, unknown>);
   };
   const idOf = (subject: string) => engine.threads.find((thread) => thread.subject === subject)!.id;
@@ -182,4 +185,60 @@ it('writes new messages only from an address of the user', async () => {
   });
   const draft = (await engine.store.drafts.all()).find(({ subject }) => subject === 'Hello');
   expect(draft).toMatchObject({ accountId: account.id, to: [{ name: '', email: 'sam@example.com' }] });
+});
+
+it('keeps mail back that is deleted while Claude waits for it', async () => {
+  const { engine, ask, idOf } = await start();
+  switchOn();
+  const id = idOf(BUDGET);
+  const load = engine.conversation.bind(engine);
+  const loading = vi.spyOn(engine, 'conversation');
+  loading.mockImplementation(async (threadId) => {
+    const conversation = await load(threadId);
+    if (engine.thread(id)) await engine.act([id], { type: 'move', to: { role: 'trash' } });
+    return conversation;
+  });
+  expect(await ask('read_conversation', { id })).toContain('no such conversation');
+  const { id: other } = engine.threads.find((thread) => !isDiscarded(thread, engine.folders))!;
+  loading.mockImplementation(async (threadId) => {
+    const conversation = await load(threadId);
+    await engine.act([other], { type: 'move', to: { role: 'trash' } });
+    return conversation;
+  });
+  expect(await ask('save_draft', { conversationId: other, text: 'Hi' })).toContain('no such conversation');
+});
+
+it('says so while the search is not ready, instead of finding nothing', async () => {
+  const { ask } = await start();
+  switchOn();
+  useUi.setState({ indexing: true });
+  expect(await ask('search_mail', { query: 'budget' })).toContain('Try again');
+  expect(await ask('search_mail', { query: 'is:unread' })).toHaveProperty('conversations');
+});
+
+it('keeps a long calendar short, and says what is missing', async () => {
+  const { engine, ask } = await start();
+  switchOn();
+  const task = { title: 'Some day', notes: 'x'.repeat(5000), done: false, createdAt: 0, threadId: null };
+  await engine.save(
+    'tasks',
+    Array.from({ length: 300 }, (_, index) => ({ ...task, id: `many-${index}`, dueAt: null })),
+  );
+  const answer = await ask('list_calendar', { from: '2031-03-05', to: '2031-03-05' });
+  const { tasks, tasksLeftOut } = answer as { tasks: { notes: string }[]; tasksLeftOut: number };
+  expect(tasks).toHaveLength(200);
+  expect(tasksLeftOut).toBeGreaterThanOrEqual(100);
+  expect(Math.max(...tasks.map(({ notes }) => notes.length))).toBe(500);
+  expect(await ask('list_calendar', { from: '2031-01-01', to: '2033-01-01' })).toContain('one year');
+});
+
+it('makes one draft of a question that comes twice', async () => {
+  const { engine, connection } = await start();
+  switchOn();
+  const input = { to: ['sam@example.com'], subject: 'Twice', text: 'Hi' };
+  const request: ClaudeRequest = { id: 'same', tool: 'save_draft', input };
+  await connection.answer(request);
+  expect(await connection.answer(request)).toMatchObject({ isError: false });
+  const drafts = (await engine.store.drafts.all()).filter(({ subject }) => subject === 'Twice');
+  expect(drafts).toHaveLength(1);
 });

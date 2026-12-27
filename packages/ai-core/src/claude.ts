@@ -27,9 +27,13 @@ export const ReadConversationSchema = z.object({
 export const ListCalendarSchema = z
   .object({
     from: Day.describe('First day, such as 2026-01-31.'),
-    to: Day.describe('Last day, which is included.'),
+    to: Day.describe('Last day, which is included. At most a year after the first.'),
   })
-  .refine(({ from, to }) => from <= to, 'The last day is before the first one.');
+  .refine(({ from, to }) => from <= to, 'The last day is before the first one.')
+  .refine(
+    ({ from, to }) => Date.parse(to) - Date.parse(from) <= 366 * 86_400_000,
+    'Ask for one year at most.',
+  );
 
 export const SaveDraftSchema = z
   .object({

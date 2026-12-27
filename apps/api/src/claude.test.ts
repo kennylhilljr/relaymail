@@ -1,7 +1,7 @@
 import { createServerClaude } from '@relaymail/ai-core/claude';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp } from './app';
-import { createClaudeRelay, PATIENCE } from './claude';
+import { createClaudeRelay, LOST_AFTER, PATIENCE } from './claude';
 import { askThrough, bridgePort, setupFor } from './claude-bridge';
 import { loadConfig } from './config';
 
@@ -53,6 +53,22 @@ it('forgets a page that was closed or loaded again', async () => {
   page.abort();
   expect(await current).toBeNull();
   expect(await relay.ask('search_mail', {})).toMatchObject({ isError: true });
+});
+
+it('asks again when the page was loaded again before the question had reached it', async () => {
+  const relay = createClaudeRelay(() => false);
+  const lost = relay.next(never);
+  const asked = relay.ask('search_mail', {});
+  const request = await lost;
+  const next = relay.next(never);
+  await vi.advanceTimersByTimeAsync(LOST_AFTER);
+  expect(await next).toEqual(request);
+  relay.answer(request!.id, answer);
+  expect(await asked).toEqual(answer);
+  // Once it is answered, it doesn't come back.
+  const idle = relay.next(never);
+  await vi.advanceTimersByTimeAsync(PATIENCE);
+  expect(await idle).toBeNull();
 });
 
 it('gives nothing away in Local-Only Mode, even when it is switched on halfway', async () => {

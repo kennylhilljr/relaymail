@@ -7,6 +7,8 @@ export const PATIENCE = 20_000;
 /** Between two of its questions a page is away for a moment. */
 const GRACE = 5000;
 const LONGEST_ANSWER = 60_000;
+/** A page answers much faster. After this, it was loaded again before the question had reached it. */
+export const LOST_AFTER = 5000;
 const MOST_WAITING = 20;
 
 const failure = (text: string): ClaudeAnswer => ({ text, isError: true });
@@ -25,6 +27,15 @@ export function createClaudeRelay(isLocalOnly: () => boolean) {
   const asked = new Map<string, (answer: ClaudeAnswer) => void>();
   let page: ((request: ClaudeRequest | null) => void) | null = null;
   let seenAt = -Infinity;
+
+  /** Asks a question that the page has got once more when no answer comes. */
+  function askAgain(request: ClaudeRequest): void {
+    setTimeout(() => {
+      if (!asked.has(request.id)) return;
+      if (page) page(request);
+      else questions.push(request);
+    }, LOST_AFTER);
+  }
 
   return {
     ask(tool: ClaudeTool, input: unknown): Promise<ClaudeAnswer> {
@@ -55,12 +66,16 @@ export function createClaudeRelay(isLocalOnly: () => boolean) {
       if (isLocalOnly() || signal.aborted) return Promise.resolve(null);
       seenAt = Date.now();
       const waiting = questions.shift();
-      if (waiting) return Promise.resolve(waiting);
+      if (waiting) {
+        askAgain(waiting);
+        return Promise.resolve(waiting);
+      }
       return new Promise((resolve) => {
         const finish = (request: ClaudeRequest | null) => {
           clearTimeout(timer);
           signal.removeEventListener('abort', stop);
           page = null;
+          if (request) askAgain(request);
           seenAt = signal.aborted ? -Infinity : Date.now();
           resolve(request);
         };
