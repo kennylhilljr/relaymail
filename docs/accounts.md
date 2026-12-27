@@ -2,35 +2,46 @@
 
 RelayMail has a small server that signs in to your accounts. It keeps your passwords and tokens encrypted on your computer, and the app only gets the mail.
 
-## Give the server a key
-
-The server encrypts what it saves with a master key. Make one once:
-
-```bash
-cp -n env.example .env
-openssl rand -base64 32
-```
-
-Open `.env` and put the line that OpenSSL printed after `RELAYMAIL_MASTER_KEY=`.
-
-Keep the key. If it changes, the server refuses to start, because it can no longer read what it saved. The way out is to delete the folder `~/.relaymail` and to sign in to your accounts again. Your mail stays with your provider all along.
-
 ## Start RelayMail
+
+Open the Mac app, which starts the server by itself. For the browser, run this and open http://localhost:7993:
 
 ```bash
 pnpm install
 pnpm start
 ```
 
-Open http://localhost:7993. Accounts with a password can now be added in Settings > Accounts. Gmail and Outlook need one more step each, described below. The server reads `.env` only when it starts, so after every change press Ctrl+C and run `pnpm start` again.
+Click "Connect your mail" at the top, or go to Settings > Accounts. Accounts with a password can be added right away. Gmail and Outlook with their own sign-in pages need one more step each, described below.
 
-Always use exactly that address. With `127.0.0.1` in it, signing in doesn't work, because the browser treats the two as different sites. If another program already has port 7993, set `RELAYMAIL_API_PORT` in `.env` to a free one and use it here and in the redirect addresses below. The Mac app only knows 7993.
+Always use exactly http://localhost:7993. With `127.0.0.1` in it, signing in doesn't work, because the browser treats the two as different sites. If another program already has port 7993, set `RELAYMAIL_API_PORT` in `.env` to a free one and use it here and in the redirect addresses below. The Mac app only knows 7993.
 
 Don't read your mail with `pnpm dev`, which is meant for work on the code. Its page lacks one of the protections against malicious mail, and any other project that later runs on the same port can read what it stored. That is why it has accounts of its own, kept in `~/.relaymail/dev`.
 
+## Where the settings go
+
+The sections below ask you to fill in lines of a settings file called `.env`. It is `~/.relaymail/.env`, and both the Mac app and `pnpm start` read it. Make it once, from the project folder:
+
+```bash
+mkdir -p ~/.relaymail
+cp -n env.example ~/.relaymail/.env
+chmod 600 ~/.relaymail/.env
+```
+
+The server reads it only when it starts. After a change, quit the Mac app and open it again, or press Ctrl+C and run `pnpm start` again. A `.env` in the project folder works too, but only for `pnpm start`.
+
+## The key
+
+The server encrypts passwords and tokens before it saves them. It makes the key for that on its first start and keeps it in `~/.relaymail/master.key`, which only your user can read. Whoever can read all your files can also read the key, so this doesn't protect you from a program that runs under your name.
+
+If you would rather keep the key somewhere else, set `RELAYMAIL_MASTER_KEY` before you add the first account. `openssl rand -base64 32` makes one.
+
+Don't lose or change the key, or the server can no longer read what it saved. The way out is to delete the folder `~/.relaymail` and to sign in to your accounts again. Your mail stays with your provider all along.
+
 ## Gmail and Google Workspace
 
-Google lets an app read mail only after somebody has registered it, so you register your own copy. It costs nothing.
+The quick way is an app password. Turn on 2-Step Verification, make a password at https://myaccount.google.com/apppasswords, and add the account under "Another provider". A Workspace administrator can switch this off.
+
+The other way is Google's own sign-in page. Google lets an app read mail that way only after somebody has registered it, so you register your own copy. It costs nothing.
 
 1. Create a project at https://console.cloud.google.com/projectcreate.
 2. Turn on the Gmail API for it at https://console.cloud.google.com/apis/library/gmail.googleapis.com.
@@ -84,7 +95,9 @@ If your organization uses Zoho with its own domain, the servers are `imappro.zoh
 
 ## The Mac app
 
-The Mac app uses the same server, on port 7993 of the same Mac, so `pnpm start` has to be running for it too. Google and Microsoft show their sign-in pages in your browser. When you are done there, go back to RelayMail.
+The Mac app has its own copy of the server and starts it on port 7993. While the app is open, http://localhost:7993 works in your browser as well, with the same accounts. If `pnpm start` is already running, the app uses that server. When the server can't start, the reason is in `~/Library/Logs/com.relaymail.desktop/server.log`.
+
+Google and Microsoft show their sign-in pages in your browser. When you are done there, go back to RelayMail.
 
 ## Run it on another computer
 

@@ -5,7 +5,7 @@
   "identifier": "com.relaymail.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev:ui",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm build && pnpm build:server",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },
@@ -50,6 +50,7 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
+    "resources": { "server/": "server/" },
     "category": "Productivity",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns"],
     "macOS": {

@@ -29,6 +29,7 @@ const restrictImports = (patterns, paths = []) => ({
 export default defineConfig(
   globalIgnores([
     '**/dist/**',
+    '**/dist-app/**',
     '**/node_modules/**',
     '**/src-tauri/**',
     '**/.turbo/**',

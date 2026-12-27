@@ -101,4 +101,10 @@ Anyone can write a message that claims to belong to a conversation. Messages in 
 
 ## Secrets
 
-Settings come from environment variables, described in `env.example`. Never commit a `.env` file.
+Settings come from environment variables, described in `env.example`. The server also reads them from `~/.relaymail/.env`. Never commit a `.env` file.
+
+Without `RELAYMAIL_MASTER_KEY` the server makes a key of its own, see `master-key.ts`. It never replaces a key while there are saved sign-ins.
+
+## The server in the Mac app
+
+`pnpm --filter desktop build:server` puts the bundled server, the web page and a copy of Node into `src-tauri/server`, and `tauri build` runs it. `server::start` in Rust launches that copy unless something already answers on port 7993. `tauri dev` doesn't, and needs `pnpm dev` next to it.

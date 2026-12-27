@@ -75,6 +75,8 @@ pub fn run() {
         ])
         .setup(|app| {
             app.manage(server::Server::new()?);
+            // Before the window opens, or the page would find no accounts and show the demo.
+            app.manage(server::start(app.handle())?);
             app.manage(http::Http::new()?);
             let config = app.path().app_config_dir()?;
             app.manage(ai::SavedPolicy::open(config.join("ai-policy.json")));

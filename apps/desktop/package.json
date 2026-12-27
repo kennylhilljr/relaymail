@@ -7,6 +7,7 @@
     "dev": "tauri dev",
     "dev:ui": "vite",
     "build": "vite build",
+    "build:server": "node scripts/build-server.mjs",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0"

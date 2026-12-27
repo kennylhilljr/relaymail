@@ -80,7 +80,7 @@ export interface ApiConfig {
   /** Folder of the built web app, when this server shows that too. */
   webDir: string | null;
   dataDir: string;
-  /** Encrypts what the server keeps. Without one there are no accounts. */
+  /** Encrypts what the server keeps. When there is none, the server makes its own. */
   masterKey: Buffer | null;
   password: string | null;
   gmail: Registration | null;

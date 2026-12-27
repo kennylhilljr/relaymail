@@ -14,7 +14,7 @@ const SIGN_INS: readonly { provider: SignInProvider; label: string; company: str
 
 const HOST_PROBLEMS: Record<NonNullable<MailHostStatus['problem']>, string> = {
   offline:
-    'The RelayMail server can’t be reached. It signs in to your accounts and keeps the passwords, so it has to run before you can add one.',
+    'The RelayMail server can’t be reached. It signs in to your accounts and keeps the passwords, so it has to run before you can add one. The Mac app starts it by itself: quit RelayMail and open it again. For the browser, run pnpm start.',
   locked:
     'The RelayMail server asks for its access password, which the Mac app can’t enter yet. Open RelayMail in your browser, or start the server without RELAYMAIL_ACCESS_PASSWORD.',
   'no-storage':
@@ -40,7 +40,7 @@ export function AddAccount() {
             label={label}
             hint={
               isReady && !isOffered
-                ? `The RelayMail server needs a client ID from ${company} first. docs/accounts.md shows how to get one.`
+                ? `The RelayMail server needs a client ID from ${company} first. docs/accounts.md shows how to get one.${provider === 'gmail' ? ' Or choose “Another provider” below and use a Gmail app password.' : ''}`
                 : `You sign in on a page from ${company}. RelayMail never sees your password.`
             }
           >

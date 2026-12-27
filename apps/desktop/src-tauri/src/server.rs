@@ -1,15 +1,64 @@
 //! The way to the RelayMail server on this Mac, which signs in to mail accounts. The page has no network access
 //! of its own, and this command reaches nothing else.
 
-use std::time::Duration;
+use std::{
+    fs::{self, File},
+    io,
+    net::{Ipv4Addr, SocketAddr, TcpStream},
+    process::{Child, Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
 
 use reqwest::{Client, Method, Url, header, redirect};
 use tauri::{
-    State,
+    AppHandle, Manager, State,
     ipc::{InvokeBody, Request, Response},
 };
 
+const PORT: u16 = 7993;
 const SERVER: &str = "http://127.0.0.1:7993";
+
+/// The server that came with the app. It ends when the pipe in here closes, which also happens after a crash.
+pub struct OwnServer(#[allow(dead_code)] Option<Child>);
+
+/// Starts the server that is built into the app and waits until it answers. One that already runs is used as it is.
+pub fn start(app: &AppHandle) -> tauri::Result<OwnServer> {
+    let folder = app.path().resource_dir()?.join("server");
+    let node = folder.join("node");
+    if cfg!(dev) || !node.exists() || is_running() {
+        return Ok(OwnServer(None));
+    }
+    let settings = app.path().home_dir()?.join(".relaymail/.env");
+    let logs = app.path().app_log_dir()?;
+    fs::create_dir_all(&logs)?;
+    let mut child = Command::new(node)
+        .arg(format!("--env-file-if-exists={}", settings.display()))
+        .arg(folder.join("index.mjs"))
+        .arg("--with-app")
+        .env("RELAYMAIL_API_PORT", PORT.to_string())
+        .env("RELAYMAIL_WEB_DIR", folder.join("web"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(File::create(logs.join("server.log"))?)
+        .spawn()?;
+    wait_for(&mut child)?;
+    Ok(OwnServer(Some(child)))
+}
+
+fn is_running() -> bool {
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, PORT));
+    TcpStream::connect_timeout(&address, Duration::from_millis(300)).is_ok()
+}
+
+/// Gives up when the server has stopped or takes too long. The page then says that it can't be reached.
+fn wait_for(child: &mut Child) -> io::Result<()> {
+    let end = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < end && child.try_wait()?.is_none() && !is_running() {
+        thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
 
 pub struct Server(Client);
 

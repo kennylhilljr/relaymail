@@ -11,6 +11,7 @@ import { Sidebar } from '../sidebar/sidebar';
 import { useIsNarrow, usePanelCovers } from '../state/layout';
 import { updateSettings, useSettings } from '../state/settings';
 import { useUi } from '../state/ui';
+import { DemoBar } from './demo-bar';
 import { TopBar } from './top-bar';
 
 function SplitPanes({ orientation }: { orientation: 'horizontal' | 'vertical' }) {
@@ -69,6 +70,7 @@ export function Workspace() {
       <Sidebar iconOnly={isNarrow ? !sidebarOver : !sidebarOpen} isOver={isNarrow && sidebarOver} />
       <div className="flex min-w-0 flex-1 flex-col bg-background">
         <TopBar />
+        <DemoBar />
         <div className="relative flex min-h-0 flex-1">
           <main className="min-w-0 flex-1">{panes}</main>
           {assistantOpen ? (

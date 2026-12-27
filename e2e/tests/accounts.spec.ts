@@ -3,7 +3,8 @@ import { google } from './server';
 
 test('an account with a password takes the place of the demo mail', async ({ app, page, server }) => {
   const mailboxes = page.getByRole('navigation', { name: 'Mailboxes' });
-  await mailboxes.getByRole('button', { name: 'Add an account' }).click();
+  const connect = page.getByRole('button', { name: 'Connect your mail' });
+  await connect.click();
   await page.getByRole('button', { name: 'Set up' }).click();
   const form = page.getByRole('form', { name: 'Add an account' });
   await form.getByLabel('Your name').fill('Kim Rivera');
@@ -17,6 +18,7 @@ test('an account with a password takes the place of the demo mail', async ({ app
   await app.press('Enter');
   await expect(app.rows).toHaveCount(1);
   await expect(app.thread('Dinner on Friday?')).toBeVisible();
+  await expect(connect).toHaveCount(0);
   expect(server.added).toEqual({
     name: 'Kim Rivera',
     email: 'kim@fastmail.com',

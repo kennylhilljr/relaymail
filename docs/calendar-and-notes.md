@@ -21,13 +21,13 @@ These notes are stored in RelayMail, in the browser or in the Mac app. They stay
 
 Apple offers no way for other programs to read iCloud notes directly. RelayMail therefore asks the Notes app on your Mac, and iCloud keeps that and your iPhone the same. You need:
 
-- a Mac that runs the RelayMail server, also if you read your mail in the Mac app
+- the Mac app, or a Mac that runs the server with `pnpm start`
 - iCloud switched on for Notes on the iPhone and on that Mac, with the same Apple Account
 
 To connect them:
 
 1. Open Notes in RelayMail and click Connect under Apple Notes.
-2. macOS asks whether the app that started the server may control Notes. That is Terminal if you ran `pnpm start` there. Choose Allow.
+2. macOS asks whether the app that started the server may control Notes. That is RelayMail for the Mac app, or Terminal if you ran `pnpm start` there. Choose Allow.
 
 If you chose Don't Allow, open System Settings > Privacy & Security > Automation, find the app that started the server and switch on Notes. Then click Connect again.
 
