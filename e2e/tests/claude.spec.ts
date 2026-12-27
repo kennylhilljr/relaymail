@@ -18,9 +18,14 @@ test('Claude gets answers only while the user allows it, and its drafts wait for
   await expect(settings.getByText(/"mcpServers"/)).toBeVisible();
   await app.press('Escape');
 
-  server.claudeAsks.push({ id: 'one', tool: 'search_mail', input: { query: 'budget' } });
-  await expect.poll(() => server.claudeAnswers.length).toBe(1);
-  expect(server.claudeAnswers[0]?.answer.text).toContain('Q3 budget: where we landed');
+  // While the search is getting ready, Claude hears that and asks again.
+  await expect(async () => {
+    const before = server.claudeAnswers.length;
+    server.claudeAsks.push({ id: `search-${before}`, tool: 'search_mail', input: { query: 'budget' } });
+    await expect.poll(() => server.claudeAnswers.length).toBe(before + 1);
+    expect(server.claudeAnswers[before]?.answer.text).toContain('Q3 budget: where we landed');
+  }).toPass({ timeout: 30_000 });
+  const searches = server.claudeAnswers.length;
 
   const input = { to: ['sam@example.com'], subject: 'From Claude', text: 'Hi Sam' };
   server.claudeAsks.push({ id: 'two', tool: 'save_draft', input });
@@ -29,7 +34,7 @@ test('Claude gets answers only while the user allows it, and its drafts wait for
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(app.composer).toContainText('Hi Sam');
   await expect(app.composer).toContainText('sam@example.com');
-  await expect.poll(() => server.claudeAnswers.length).toBe(2);
+  await expect.poll(() => server.claudeAnswers.length).toBe(searches + 1);
   expect(server.sent).toEqual([]);
 });
 
