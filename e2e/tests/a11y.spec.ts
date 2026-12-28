@@ -31,6 +31,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(await problems(page), `${name} settings`).toEqual([]);
       await app.press('Escape');
     }
+    const accounts = await app.openSettings('Accounts');
+    await accounts.getByRole('button', { name: 'Set up sign-in with Microsoft' }).click();
+    expect(await problems(page), 'the steps for Microsoft').toEqual([]);
+    await accounts.getByRole('button', { name: 'Change setup for Google' }).click();
+    expect(await problems(page), 'the steps for Google').toEqual([]);
+    await app.press('Escape');
     await app.press('Shift+T');
     await expect(page.getByRole('form', { name: 'New event' })).toBeVisible();
     expect(await problems(page)).toEqual([]);

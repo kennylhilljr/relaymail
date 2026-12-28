@@ -28,7 +28,7 @@ Open http://localhost:7993.
 
 A new copy of RelayMail shows demo mail until you add an account. Click "Connect your mail" at the top of the window.
 
-iCloud, Yahoo, Fastmail and most other providers only need your address and an app password. Gmail works that way too. To sign in on a page from Google or Microsoft instead, which Outlook.com requires, you register your own copy of the app with them first. [docs/accounts.md](docs/accounts.md) goes through it step by step.
+iCloud, Yahoo, Fastmail and most other providers only need your address and an app password. Gmail works that way too. To sign in on a page from Google or Microsoft instead, which Outlook.com requires, you register your own copy of the app with them once. The settings page walks you through it, and [docs/accounts.md](docs/accounts.md) says more. You can add several accounts of each kind.
 
 ## Set up the rest
 

@@ -17,6 +17,14 @@ it('listens on this machine only and keeps no accounts unless it is told otherwi
     password: null,
     gmail: null,
     microsoft: null,
+    microsoftTenant: 'common',
+  });
+});
+
+it('needs no secret from Microsoft, which gives none to apps on a computer', () => {
+  expect(loadConfig({ RELAYMAIL_MICROSOFT_CLIENT_ID: 'id' }).microsoft).toEqual({
+    clientId: 'id',
+    clientSecret: null,
   });
 });
 

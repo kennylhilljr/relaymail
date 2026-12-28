@@ -22,7 +22,7 @@ const PRESETS: readonly (ImapPreset & { domains: RegExp })[] = [
     domains: /^(gmail|googlemail)\.com$/,
     imap: tls('imap.gmail.com', 993),
     smtp: tls('smtp.gmail.com', 465),
-    hint: 'Google wants an app password here, which needs 2-Step Verification. The Gmail sign-in above works without one and keeps your labels.',
+    hint: 'Google wants an app password here, not your usual one. Turn on 2-Step Verification, then make one at myaccount.google.com/apppasswords.',
   },
   {
     provider: 'Outlook',

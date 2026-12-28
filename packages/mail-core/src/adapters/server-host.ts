@@ -1,4 +1,10 @@
-import type { HostAccount, ImapSettings, MailHost, MailHostStatus } from '@relaymail/platform';
+import type {
+  ClientSettings,
+  HostAccount,
+  ImapSettings,
+  MailHost,
+  MailHostStatus,
+} from '@relaymail/platform';
 import { z } from 'zod';
 import { ProblemSchema, readAnswer } from './remote';
 import { UnreachableError } from './types';
@@ -26,9 +32,34 @@ export const HostAccountSchema = z.object({
   servers: ImapServersSchema.nullable(),
 }) satisfies z.ZodType<HostAccount>;
 
+/** Copied text often has a space or a line break at its end. */
+export const ClientSettingsSchema = z.object({
+  clientId: z.string().trim().min(1),
+  clientSecret: z.string().trim().min(1).nullable(),
+}) satisfies z.ZodType<ClientSettings>;
+
+/** What can go wrong on a sign-in page. The server puts one of these words into the page's address. */
+const SIGN_IN_PROBLEMS = {
+  denied: 'You did not give RelayMail access to your mail, so nothing was added.',
+  expired: 'That took too long, or the sign-in page was opened twice. Please try again.',
+  'permission-missing':
+    'One of the permissions was switched off, and RelayMail needs all of them. Sign in again and leave every box checked.',
+  'client-refused':
+    'The client ID or secret of this RelayMail was refused. Choose “Change setup” next to the provider and copy both again.',
+  failed:
+    'Signing in did not work. The RelayMail server prints more about it in the window it was started from.',
+};
+export type SignInProblem = keyof typeof SIGN_IN_PROBLEMS;
+
+/** The address may hold anything, so an unknown word gets the general text. */
+export function describeSignInProblem(code: string): string {
+  return new Map(Object.entries(SIGN_IN_PROBLEMS)).get(code) ?? SIGN_IN_PROBLEMS.failed;
+}
+
 const StatusSchema = z.object({
   problem: z.enum(['offline', 'no-storage']).nullable(),
   signIns: z.array(z.enum(['gmail', 'microsoft'])),
+  callbackUrl: z.string().nullable().default(null),
 }) satisfies z.ZodType<MailHostStatus>;
 
 /** A part of `RequestInit` that any host can carry out. The body is JSON. */
@@ -70,11 +101,15 @@ export function createServerHost({ request, open }: ServerConnection): MailHost 
     async status() {
       const answer = await send('status', 'GET').catch(() => null);
       const isLocked = ProblemSchema.safeParse(answer).data?.error.code === 'locked';
-      return StatusSchema.safeParse(answer).data ?? { problem: isLocked ? 'locked' : 'offline', signIns: [] };
+      const problem = isLocked ? 'locked' : 'offline';
+      return StatusSchema.safeParse(answer).data ?? { problem, signIns: [], callbackUrl: null };
     },
     async accounts() {
       const AccountsSchema = z.object({ accounts: z.array(HostAccountSchema) });
       return readAnswer(await send('accounts', 'GET'), AccountsSchema).accounts;
+    },
+    async setUpSignIn(provider, client) {
+      readAnswer(await send(`sign-ins/${provider}`, 'PUT', client), z.object({ ok: z.literal(true) }));
     },
     signIn(provider, accountId) {
       const query = accountId === undefined ? '' : `?account=${encodeURIComponent(accountId)}`;

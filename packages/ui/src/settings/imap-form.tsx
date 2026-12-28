@@ -116,7 +116,10 @@ export function ImapForm({ account, known = null, onCancel }: ImapFormProps) {
     setIsBusy(true);
     setError(null);
     try {
-      await actions.addImap({ name: name.trim(), email, password, ...target });
+      // Google shows app passwords in groups of four, but the spaces don't belong to them.
+      const isGmail = target.imap.host === 'imap.gmail.com';
+      const typed = isGmail ? password.replaceAll(/\s/g, '') : password;
+      await actions.addImap({ name: name.trim(), email, password: typed, ...target });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'That did not work.');
     } finally {

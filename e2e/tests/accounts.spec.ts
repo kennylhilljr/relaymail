@@ -5,7 +5,7 @@ test('an account with a password takes the place of the demo mail', async ({ app
   const mailboxes = page.getByRole('navigation', { name: 'Mailboxes' });
   const connect = page.getByRole('button', { name: 'Connect your mail' });
   await connect.click();
-  await page.getByRole('button', { name: 'Set up' }).click();
+  await page.getByRole('button', { name: 'Set up', exact: true }).click();
   const form = page.getByRole('form', { name: 'Add an account' });
   await form.getByLabel('Your name').fill('Kim Rivera');
   await form.getByLabel('Email address').fill('kim@fastmail.com');
@@ -37,7 +37,7 @@ test('an account with a password takes the place of the demo mail', async ({ app
 
 test('a guessed server name can be corrected', async ({ app, page, server }) => {
   const settings = await app.openSettings('Accounts');
-  await settings.getByRole('button', { name: 'Set up' }).click();
+  await settings.getByRole('button', { name: 'Set up', exact: true }).click();
   const form = page.getByRole('form', { name: 'Add an account' });
   await form.getByLabel('Your name').fill('Kim Rivera');
   await form.getByLabel('Email address').fill('kim@example.com');
@@ -57,12 +57,69 @@ test('a guessed server name can be corrected', async ({ app, page, server }) => 
 
 test('signing in with Google leads back to the new inbox', async ({ app, page }) => {
   const settings = await app.openSettings('Accounts');
-  await expect(settings.getByRole('button', { name: 'Sign in with Microsoft' })).toBeDisabled();
-  await expect(settings).toContainText('needs a client ID from Microsoft first');
   await settings.getByRole('button', { name: 'Sign in with Google' }).click();
   await expect(app.thread('Dinner on Friday?')).toBeVisible();
   await expect(page.getByText('Signed in to kim@example.com')).toBeVisible();
   expect(new URL(page.url()).search).toBe('');
+});
+
+test('a second Gmail account goes next to the first', async ({ app, page }) => {
+  for (const email of ['kim@example.com', 'kim@studio.example']) {
+    const settings = await app.openSettings('Accounts');
+    await settings.getByRole('button', { name: 'Sign in with Google' }).click();
+    await expect(page.getByText(`Signed in to ${email}`)).toBeVisible();
+  }
+  const mailboxes = page.getByRole('navigation', { name: 'Mailboxes' });
+  await expect(mailboxes.getByRole('button', { name: 'kim@example.com' })).toBeVisible();
+  await expect(mailboxes.getByRole('button', { name: 'kim@studio.example' })).toBeVisible();
+});
+
+test('Google can be set up in the settings, and goes on to its sign-in page', async ({
+  app,
+  page,
+  server,
+}) => {
+  server.signIns = [];
+  await app.open();
+  const settings = await app.openSettings('Accounts');
+  await settings.getByRole('button', { name: 'Set up sign-in with Google' }).click();
+  const form = settings.getByRole('form', { name: 'Set up sign-in with Google' });
+  await expect(form).toContainText('http://localhost:7993/api/oauth/gmail/callback');
+  await form.getByLabel('Client ID').fill('123.apps.googleusercontent.com');
+  await form.getByLabel('Client secret').fill('wrong');
+  await form.getByRole('button', { name: 'Save and sign in' }).click();
+  await expect(form.getByRole('alert')).toContainText('Google doesn’t know this client ID');
+  await form.getByLabel('Client secret').fill('right');
+  await form.getByRole('button', { name: 'Save and sign in' }).click();
+  await expect(page.getByText('Signed in to kim@example.com')).toBeVisible();
+});
+
+test('Microsoft needs only an ID when RelayMail runs on this computer', async ({ app, page, server }) => {
+  const settings = await app.openSettings('Accounts');
+  await settings.getByRole('button', { name: 'Set up sign-in with Microsoft' }).click();
+  const form = settings.getByRole('form', { name: 'Set up sign-in with Microsoft' });
+  await expect(form).toContainText('Mobile and desktop applications');
+  await form.getByLabel('Application (client) ID').fill('11111111-aaaa-4bbb-8ccc-222222222222');
+  await form.getByRole('button', { name: 'Save and sign in' }).click();
+  await expect(page.getByText(/^Signed in to/)).toBeVisible();
+  expect(server.registered).toEqual({
+    clientId: '11111111-aaaa-4bbb-8ccc-222222222222',
+    clientSecret: null,
+  });
+});
+
+test('a Gmail app password works the way Google shows it', async ({ app, page, server }) => {
+  server.signIns = [];
+  await app.open();
+  const settings = await app.openSettings('Accounts');
+  await settings.getByRole('button', { name: 'Use an app password' }).click();
+  const form = page.getByRole('form', { name: 'Add an account' });
+  await form.getByLabel('Your name').fill('Kim Rivera');
+  await form.getByLabel('Email address').fill('kim@gmail.com');
+  await form.getByLabel('Password').fill('ri ght');
+  await form.getByRole('button', { name: 'Add account' }).click();
+  await expect(page.getByText('Signed in to kim@gmail.com')).toBeVisible();
+  expect(server.added).toMatchObject({ password: 'right', imap: { host: 'imap.gmail.com' } });
 });
 
 test('a sign-in that failed says why', async ({ page }) => {
@@ -119,8 +176,10 @@ test('without the server, nothing can be added until it is back', async ({ app, 
   server.isRunning = false;
   const settings = await app.openSettings('Accounts');
   await expect(settings.getByRole('status')).toContainText('can’t be reached');
-  await expect(settings.getByRole('button', { name: 'Set up' })).toBeDisabled();
+  await expect(settings.getByRole('button', { name: 'Set up', exact: true })).toBeDisabled();
   server.isRunning = true;
-  await expect(settings.getByRole('button', { name: 'Set up' })).toBeEnabled({ timeout: 10_000 });
+  await expect(settings.getByRole('button', { name: 'Set up', exact: true })).toBeEnabled({
+    timeout: 10_000,
+  });
   await expect(settings.getByRole('status')).toHaveCount(0);
 });

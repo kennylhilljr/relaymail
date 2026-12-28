@@ -3,7 +3,9 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { ClaudeQuestionSchema, ClaudeReplySchema } from '@relaymail/ai-core/claude';
 import { ApiKeySchema, HostError, HostPolicySchema, PageRequestSchema } from '@relaymail/ai-core/host';
 import {
+  ClientSettingsSchema,
   describeError,
+  describeSignInProblem,
   ImapSettingsSchema,
   NoteOperationSchema,
   OPERATIONS,
@@ -89,8 +91,8 @@ export function createApp({
   notes = createAppleNotes(),
   log = () => undefined,
 }: AppServices): Hono {
-  const signIn = createSignIn(config, fetch, clock);
   const vault = config.masterKey && database ? openVault(database, config.masterKey) : null;
+  const signIn = createSignIn(config, vault, fetch, clock);
   const accounts =
     vault && database
       ? createAccounts({ vault, sendOnce: createSentLog(database, clock), signIn, fetch, clock, network })
@@ -117,7 +119,15 @@ export function createApp({
 
   app.get('/api/status', (c) => {
     const problem = accounts ? null : 'no-storage';
-    return c.json({ problem, signIns: signIn.available } satisfies MailHostStatus);
+    const { callbackUrl } = config;
+    return c.json({ problem, signIns: signIn.available(), callbackUrl } satisfies MailHostStatus);
+  });
+
+  app.put('/api/sign-ins/:provider', async (c) => {
+    const provider = ProviderSchema.parse(c.req.param('provider'));
+    await signIn.register(provider, ClientSettingsSchema.parse(await readBody(c)));
+    log('sign-in-set-up', { provider });
+    return c.json({ ok: true });
   });
 
   app.get('/api/accounts', (c) => c.json({ accounts: accounts?.list() ?? [] }));
@@ -196,8 +206,9 @@ export function createApp({
   function leave(c: Context, startedIn: string, result: { id: string } | { code: string }): Response {
     const isDone = 'id' in result;
     if (startedIn === 'app') {
-      const title = isDone ? 'You are signed in' : 'You are not signed in';
-      return c.html(lastPage(title, 'You can close this page and go back to RelayMail.'));
+      const goBack = 'You can close this page and go back to RelayMail.';
+      if (isDone) return c.html(lastPage('You are signed in', goBack));
+      return c.html(lastPage('You are not signed in', `${describeSignInProblem(result.code)} ${goBack}`));
     }
     const query = isDone ? `signed-in=${result.id}` : `sign-in-error=${result.code}`;
     return c.redirect(`${config.publicUrl}/?${query}`);
@@ -208,7 +219,7 @@ export function createApp({
     // Another website has no business sending people here.
     if (c.req.header('Sec-Fetch-Site') === 'cross-site') return c.redirect(config.publicUrl);
     const startedIn = c.req.query('app') ? 'app' : 'page';
-    if (!accounts || !signIn.available.includes(provider)) return leave(c, startedIn, { code: 'failed' });
+    if (!accounts || !signIn.available().includes(provider)) return leave(c, startedIn, { code: 'failed' });
     const known = accounts.list().find(({ id }) => id === c.req.query('account'));
     const { url, state } = await signIn.start(provider, known?.email);
     setCookie(c, COOKIE.name, `${state}~${startedIn}`, {
